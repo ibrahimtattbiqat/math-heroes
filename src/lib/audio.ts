@@ -103,10 +103,10 @@ export const CHEER_PHRASES_EN = [
 
 export function getFirstName(fullName?: string, lang?: Lang): string {
   const clean = (fullName || '').trim();
-  if (!clean) return '';
+  if (!clean) return lang === 'ar' ? 'أحمد' : 'Ahmed';
   const first = clean.split(/\s+/)[0] || '';
-  if (lang === 'en' && /^[أإآا]حمد$/i.test(first)) return 'Ahmed';
-  if (lang === 'ar' && /^ahmed$/i.test(first)) return 'أحمد';
+  if (lang === 'en' && (/^[أإآا]حمد$/i.test(first) || /^ahmed$/i.test(first))) return 'Ahmed';
+  if (lang === 'ar' && (/^ahmed$/i.test(first) || /^[أإآا]حمد$/i.test(first))) return 'أحمد';
   return first;
 }
 

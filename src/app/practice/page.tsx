@@ -13,7 +13,6 @@ import {
   ChevronRight,
   Coins,
   Delete,
-  FileDown,
   Flame,
   Keyboard,
   Lightbulb,
@@ -1009,20 +1008,13 @@ function PracticeContent() {
               </button>
             )}
 
-            <div className="grid grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-1 gap-2.5">
               <Link
                 href={`/levels?topic=${selectedTopic}`}
                 className="btn-soft py-3 text-xs sm:text-sm"
               >
                 <MapIcon className="h-4 w-4 text-brand-600" />
                 <span>{lang === 'ar' ? 'خريطة المستويات' : 'Level Map'}</span>
-              </Link>
-              <Link
-                href={`/worksheet?topic=${selectedTopic}&count=${Math.min(50, Math.max(12, questionCount || 20))}`}
-                className="btn-soft py-3 text-xs sm:text-sm"
-              >
-                <FileDown className="h-4 w-4 text-tealpop-600" />
-                <span>{lang === 'ar' ? 'تصدير PDF' : 'Export PDF'}</span>
               </Link>
             </div>
           </div>
@@ -1601,7 +1593,10 @@ function PracticeContent() {
                 }`}
               >
                 {isCorrect
-                  ? cheerPhrase || (lang === 'ar' ? 'أحسنت يا بطل! 🎈' : 'Awesome! 🎈')
+                  ? cheerPhrase ||
+                    (lang === 'ar'
+                      ? `أحسنت يا ${firstName || 'أحمد'}! 🎈`
+                      : `Awesome, ${firstName || 'Ahmed'}! 🎈`)
                   : lang === 'ar'
                   ? 'ولا يهمك! شوف الإجابة الصحيحة وجرّب تاني:'
                   : "That's okay! See the right answer & try again:"}

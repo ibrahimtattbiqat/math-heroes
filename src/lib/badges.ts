@@ -56,13 +56,6 @@ export const BADGES: BadgeDef[] = [
     condition: (p) => p.tracedCount >= 5,
   },
   {
-    id: 'pdf_pro',
-    emoji: '📄',
-    title: { ar: 'منظم ممتاز', en: 'Worksheet Pro' },
-    description: { ar: 'صدّر ورقة عمل PDF', en: 'Export your first PDF worksheet' },
-    condition: (p) => p.pdfsExported >= 1,
-  },
-  {
     id: 'century',
     emoji: '👑',
     title: { ar: 'نادي المئة', en: 'Century Club' },

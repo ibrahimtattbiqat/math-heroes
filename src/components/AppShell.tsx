@@ -4,7 +4,6 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
   Coins,
-  FileDown,
   Flame,
   Home,
   PenTool,
@@ -42,7 +41,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     { href: '/', icon: Home, label: { ar: 'الرئيسية', en: 'Home' } },
     { href: '/practice', icon: PlayCircle, label: { ar: 'تدريب', en: 'Practice' } },
     { href: '/trace', icon: PenTool, label: { ar: 'كتابة', en: 'Trace' } },
-    { href: '/worksheet', icon: FileDown, label: { ar: 'PDF', en: 'PDF' } },
     { href: '/progress', icon: Trophy, label: { ar: 'إنجازاتي', en: 'Progress' } },
   ];
 
@@ -200,7 +198,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* App-Like Mobile Bottom Navigation Bar (HIDDEN in Focus Mode!) */}
       {!focusMode && (
       <nav className="no-print fixed bottom-0 left-0 right-0 z-40 md:hidden border-t border-slate-200/80 bg-white/95 backdrop-blur-lg pb-safe">
-        <div className="mx-auto grid max-w-md grid-cols-5 px-1 pt-1.5">
+        <div className="mx-auto grid max-w-md grid-cols-4 px-1 pt-1.5">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = isActive(item.href);

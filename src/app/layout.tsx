@@ -23,7 +23,7 @@ const basePath = process.env.NEXT_PUBLIC_BASE_PATH || '';
 export const metadata: Metadata = {
   title: 'Math Heroes | أبطال الرياضيات',
   description:
-    'Interactive mobile-first math adventure for kids with 50 progressive levels per world, English number words 1–100, offline PWA support & PDF worksheets.',
+    'Interactive mobile-first math adventure for kids with 50 progressive levels per world, English number words 1–100 & offline PWA support.',
   manifest: `${basePath}/manifest.json`,
   icons: {
     icon: `${basePath}/icons/icon-192.png`,
