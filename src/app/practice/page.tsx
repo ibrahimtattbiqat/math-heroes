@@ -230,6 +230,7 @@ function PracticeContent() {
   const [activeGameLevel, setActiveGameLevel] = useState<number | null>(null);
   const [selectedLetterIndices, setSelectedLetterIndices] = useState<number[]>([]);
   const recentKeysRef = useRef<string[]>([]);
+  const retriedIdsRef = useRef<Set<string>>(new Set());
   const [answeredCount, setAnsweredCount] = useState<number>(0);
 
   // Celebration overlay state (floating balloons + cheering text)
@@ -285,6 +286,7 @@ function PracticeContent() {
       const clamped = Math.max(1, Math.min(TOTAL_GAME_LEVELS, gLevel));
       const list = generateGameLevelSession(topic, clamped);
       recentKeysRef.current = list.map((q) => `${q.topic}:${q.display}`);
+      retriedIdsRef.current = new Set();
       setSelectedTopic(topic);
       setActiveGameLevel(clamped);
       setIsEndless(false);
@@ -334,6 +336,7 @@ function PracticeContent() {
       });
 
       recentKeysRef.current = list.map((q) => `${q.topic}:${q.display}`);
+      retriedIdsRef.current = new Set();
       setActiveGameLevel(null);
       setIsEndless(endless);
       setAnsweredCount(0);
@@ -433,48 +436,72 @@ function PracticeContent() {
 
   const firstName = getFirstName(progress.preferences.childName);
 
+  const handleRetry = () => {
+    if (!currentQuestion) return;
+    playTapSound(sound);
+    retriedIdsRef.current.add(currentQuestion.id);
+    setAnswered(false);
+    setIsCorrect(false);
+    setInputValue('');
+    setSelectedWordTokens([]);
+    setSelectedLetterIndices([]);
+    setShowHint(true);
+  };
+
   const submitAnswer = (raw: string, wasChoice = false) => {
     if (answered || !currentQuestion) return;
+    const isRetry = retriedIdsRef.current.has(currentQuestion.id);
     const correct = checkAnswer(currentQuestion, raw, lang, wasChoice);
     setAnswered(true);
     setIsCorrect(correct);
-    setAnsweredCount((c) => c + 1);
 
-    const nextStreak = correct ? streak + 1 : 0;
-    const nextWrongStreak = correct ? 0 : wrongStreak + 1;
-    setStreak(nextStreak);
-    setWrongStreak(nextWrongStreak);
-    if (correct) {
-      setScore((s) => s + 1);
+    if (!isRetry) {
+      setAnsweredCount((c) => c + 1);
+      const nextStreak = correct ? streak + 1 : 0;
+      const nextWrongStreak = correct ? 0 : wrongStreak + 1;
+      setStreak(nextStreak);
+      setWrongStreak(nextWrongStreak);
+
+      if (correct) {
+        setScore((s) => s + 1);
+        const phrase = pickCheerPhrase(lang, progress.preferences.childName);
+        setCheerPhrase(phrase);
+        setCheerBig(nextStreak >= 3);
+        setCheerKey((k) => k + 1);
+        playCorrectSound(sound, nextStreak, lang, phrase);
+        if (isReviewMode && reviewMistakeIds[index]) {
+          resolveMistake(reviewMistakeIds[index]);
+        }
+        if (nextStreak >= 2) {
+          confetti({
+            particleCount: nextStreak >= 5 ? 70 : 40,
+            spread: 65,
+            origin: { y: 0.72 },
+          });
+        }
+      } else {
+        playWrongSound(sound);
+      }
+
+      if (difficultyMode === 'adaptive' && !isReviewMode) {
+        if (correct && nextStreak >= 2 && adaptiveLevel < 5) {
+          setAdaptiveLevel((lvl) => (Math.min(5, lvl + 1) as 1 | 2 | 3 | 4 | 5));
+        } else if (!correct && nextWrongStreak >= 2 && adaptiveLevel > 1) {
+          setAdaptiveLevel((lvl) => (Math.max(1, lvl - 1) as 1 | 2 | 3 | 4 | 5));
+        }
+      }
+
+      recordAnswer(currentQuestion, correct, raw, nextStreak);
+    } else if (correct) {
+      // Celebratory feedback on successful retry without double-counting XP/score
       const phrase = pickCheerPhrase(lang, progress.preferences.childName);
       setCheerPhrase(phrase);
-      setCheerBig(nextStreak >= 3);
+      setCheerBig(false);
       setCheerKey((k) => k + 1);
-      playCorrectSound(sound, nextStreak, lang, phrase);
-      if (isReviewMode && reviewMistakeIds[index]) {
-        resolveMistake(reviewMistakeIds[index]);
-      }
-      if (nextStreak >= 2) {
-        confetti({
-          particleCount: nextStreak >= 5 ? 70 : 40,
-          spread: 65,
-          origin: { y: 0.72 },
-        });
-      }
+      playCorrectSound(sound, 1, lang, phrase);
     } else {
       playWrongSound(sound);
     }
-
-    // Adaptive level adjustment for next question
-    if (difficultyMode === 'adaptive' && !isReviewMode) {
-      if (correct && nextStreak >= 2 && adaptiveLevel < 5) {
-        setAdaptiveLevel((lvl) => (Math.min(5, lvl + 1) as 1 | 2 | 3 | 4 | 5));
-      } else if (!correct && nextWrongStreak >= 2 && adaptiveLevel > 1) {
-        setAdaptiveLevel((lvl) => (Math.max(1, lvl - 1) as 1 | 2 | 3 | 4 | 5));
-      }
-    }
-
-    recordAnswer(currentQuestion, correct, raw, nextStreak);
   };
 
   const finishSession = useCallback(() => {
@@ -1214,7 +1241,7 @@ function PracticeContent() {
                     setInputValue(ch.value);
                     submitAnswer(ch.value, true);
                   }}
-                  className={`min-h-[52px] rounded-2xl px-3 py-2.5 text-center font-black border-2 border-b-4 bg-white border-slate-200 border-b-slate-300 text-slate-800 hover:border-brand-300 hover:bg-brand-50/40 transition-all active:translate-y-0.5 active:border-b-2 ${
+                  className={`min-h-[54px] rounded-2xl px-3 py-2.5 text-center font-black border-2 border-b-4 bg-white border-slate-200 border-b-slate-300 text-slate-800 hover:border-brand-300 active:scale-[0.96] active:bg-brand-50 transition-transform duration-75 select-none ${
                     currentQuestion.topic === 'number_to_words'
                       ? 'text-sm sm:text-base'
                       : 'text-lg sm:text-2xl'
@@ -1269,7 +1296,7 @@ function PracticeContent() {
                           key={`${ch}-${idx}`}
                           type="button"
                           onClick={() => toggleLetterTile(idx)}
-                          className={`h-11 min-w-[42px] px-2 rounded-xl border-2 border-b-4 text-lg font-black transition active:translate-y-0.5 active:border-b-2 ${
+                          className={`h-11 min-w-[42px] px-2 rounded-xl border-2 border-b-4 text-lg font-black transition-transform duration-75 active:scale-[0.94] select-none ${
                             used
                               ? 'bg-brand-600 border-brand-800 text-white'
                               : 'bg-white border-slate-200 border-b-slate-300 text-slate-800 hover:border-brand-300'
@@ -1289,7 +1316,7 @@ function PracticeContent() {
                         });
                       }}
                       aria-label="Backspace"
-                      className="h-11 px-3 rounded-xl border-2 border-b-4 bg-coral-50 border-coral-200 text-coral-600 flex items-center justify-center active:translate-y-0.5"
+                      className="h-11 px-3 rounded-xl border-2 border-b-4 bg-coral-50 border-coral-200 text-coral-600 flex items-center justify-center active:scale-[0.94] transition-transform duration-75 select-none"
                     >
                       <Delete className="h-4 w-4" />
                     </button>
@@ -1376,7 +1403,7 @@ function PracticeContent() {
                         key={`${token}-${idx}`}
                         type="button"
                         onClick={() => toggleWordChip(idx)}
-                        className={`rounded-xl border-2 border-b-4 px-3 py-2 text-xs sm:text-sm font-extrabold transition active:translate-y-0.5 active:border-b-2 ${
+                        className={`rounded-xl border-2 border-b-4 px-3 py-2 text-xs sm:text-sm font-extrabold transition-transform duration-75 active:scale-[0.94] select-none ${
                           chosen
                             ? 'bg-brand-600 border-brand-800 text-white'
                             : 'bg-white border-slate-200 text-slate-800'
@@ -1512,7 +1539,7 @@ function PracticeContent() {
             )}
         </div>
       ) : (
-        /* COMPACT CELEBRATION FEEDBACK & NEXT BUTTON (replaces keypad → ZERO scroll!) */
+        /* COMPACT FEEDBACK CARD (Big Clear Correct Answer + Try Again + Next!) */
         <div
           className={`rounded-3xl border-2 p-4 space-y-3 animate-pop-in shadow-sm ${
             isCorrect
@@ -1535,48 +1562,81 @@ function PracticeContent() {
                 {isCorrect
                   ? cheerPhrase || (lang === 'ar' ? 'أحسنت يا بطل! 🎈' : 'Awesome! 🎈')
                   : lang === 'ar'
-                  ? 'إجابة قريبة! تعلّم الحل:'
-                  : 'Nice try! Correct answer:'}
+                  ? 'ولا يهمك! شوف الإجابة الصحيحة وجرّب تاني:'
+                  : "That's okay! See the right answer & try again:"}
               </div>
 
               {!isCorrect && (
-                <div className="mt-1 text-sm font-black text-slate-900">
-                  <span className="inline-block rounded-lg bg-white px-2.5 py-0.5 text-brand-700 border border-slate-200">
-                    {currentQuestion.topic === 'number_to_words'
+                <div className="mt-2 rounded-2xl border-2 border-mint-400 bg-white px-3.5 py-2.5 text-center shadow-sm">
+                  <div className="text-[11px] font-extrabold text-mint-600">
+                    {lang === 'ar' ? '✓ الإجابة الصحيحة هي:' : '✓ Correct Answer:'}
+                  </div>
+                  <div
+                    dir={currentQuestion.displayLtr && currentQuestion.topic !== 'number_to_words' ? 'ltr' : lang === 'ar' ? 'rtl' : 'ltr'}
+                    className="mt-0.5 text-2xl sm:text-3xl font-black text-mint-700 tracking-wide"
+                  >
+                    {currentQuestion.topic === 'number_to_words' || currentQuestion.inputKind === 'spelling'
                       ? currentQuestion.answerDisplay[lang]
                       : formatDigits(currentQuestion.answerDisplay[lang], digits)}
-                  </span>
+                  </div>
                 </div>
               )}
 
-              <p className="mt-1 text-xs sm:text-sm font-bold text-slate-700 leading-relaxed">
+              <p className="mt-2 text-xs sm:text-sm font-bold text-slate-700 leading-relaxed">
                 {formatDigits(currentQuestion.explanation[lang], digits)}
               </p>
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={handleNext}
-            className={`w-full h-14 text-base sm:text-lg ${
-              isCorrect ? 'btn-mint' : 'btn-primary'
-            }`}
-          >
-            <span>
-              {!isEndless && index + 1 >= questions.length
-                ? lang === 'ar'
-                  ? 'شاهد النتيجة والنجوم!'
-                  : 'See My Score!'
-                : lang === 'ar'
-                ? 'السؤال التالي'
-                : 'Next Question'}
-            </span>
-            {!isEndless && index + 1 >= questions.length ? (
-              <Sparkles className="h-5 w-5" />
-            ) : (
-              <NextArrow className="h-5 w-5" />
-            )}
-          </button>
+          {!isCorrect ? (
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={handleRetry}
+                className="btn-sunny h-14 text-sm sm:text-base"
+              >
+                <RotateCcw className="h-5 w-5" />
+                <span>{lang === 'ar' ? 'إعادة المحاولة' : 'Try Again'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleNext}
+                className="btn-primary h-14 text-sm sm:text-base"
+              >
+                <span>
+                  {!isEndless && index + 1 >= questions.length
+                    ? lang === 'ar'
+                      ? 'النتيجة!'
+                      : 'Finish!'
+                    : lang === 'ar'
+                    ? 'السؤال التالي'
+                    : 'Next'}
+                </span>
+                <NextArrow className="h-5 w-5" />
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={handleNext}
+              className="btn-mint w-full h-14 text-base sm:text-lg"
+            >
+              <span>
+                {!isEndless && index + 1 >= questions.length
+                  ? lang === 'ar'
+                    ? 'شاهد النتيجة والنجوم!'
+                    : 'See My Score!'
+                  : lang === 'ar'
+                  ? 'السؤال التالي'
+                  : 'Next Question'}
+              </span>
+              {!isEndless && index + 1 >= questions.length ? (
+                <Sparkles className="h-5 w-5" />
+              ) : (
+                <NextArrow className="h-5 w-5" />
+              )}
+            </button>
+          )}
         </div>
       )}
 

@@ -57,7 +57,7 @@ function WorldCard({
   return (
     <Link
       href={`/levels?topic=${topicId}`}
-      className={`group flex flex-col justify-between rounded-3xl bg-white p-3.5 sm:p-4 border-2 border-b-4 shadow-sm hover:-translate-y-0.5 transition-all active:translate-y-0.5 active:border-b-2 ${
+      className={`group flex flex-col justify-between rounded-3xl bg-white p-3.5 sm:p-4 border-2 border-b-4 shadow-sm hover:-translate-y-0.5 transition-transform duration-75 active:scale-[0.97] select-none ${
         featured
           ? 'border-brand-200 border-b-brand-300'
           : 'border-slate-100 border-b-slate-200/90 hover:border-brand-200'
