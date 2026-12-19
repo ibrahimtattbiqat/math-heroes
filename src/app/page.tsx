@@ -98,7 +98,7 @@ export default function HomePage() {
   const { lang, digits, progress } = useApp();
   const [showMore, setShowMore] = useState(false);
 
-  const firstName = getFirstName(progress.preferences.childName);
+  const firstName = getFirstName(progress.preferences.childName, lang);
   const avatar = getAvatarById(progress.preferences.activeAvatar);
 
   const lastTopic = progress.sessions[0]?.topic ?? 'write_1_100';

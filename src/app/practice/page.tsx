@@ -475,7 +475,7 @@ function PracticeContent() {
 
   const availableTopics = GAME_WORLD_IDS;
 
-  const firstName = getFirstName(progress.preferences.childName);
+  const firstName = getFirstName(progress.preferences.childName, lang);
 
   const handleRetry = () => {
     if (!currentQuestion) return;

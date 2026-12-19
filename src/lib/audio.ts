@@ -101,14 +101,17 @@ export const CHEER_PHRASES_EN = [
   'Keep it up!',
 ];
 
-export function getFirstName(fullName?: string): string {
+export function getFirstName(fullName?: string, lang?: Lang): string {
   const clean = (fullName || '').trim();
   if (!clean) return '';
-  return clean.split(/\s+/)[0] || '';
+  const first = clean.split(/\s+/)[0] || '';
+  if (lang === 'en' && /^[أإآا]حمد$/i.test(first)) return 'Ahmed';
+  if (lang === 'ar' && /^ahmed$/i.test(first)) return 'أحمد';
+  return first;
 }
 
 export function pickCheerPhrase(lang: Lang, childName?: string): string {
-  const first = getFirstName(childName);
+  const first = getFirstName(childName, lang);
   if (first) {
     const arNamed = [
       `أحسنت يا ${first}!`,
