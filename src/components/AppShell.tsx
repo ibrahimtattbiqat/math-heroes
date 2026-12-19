@@ -161,10 +161,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {/* Main Content */}
       <main
-        className={`mx-auto w-full max-w-5xl flex-1 px-3 sm:px-5 ${
+        className={`mx-auto w-full flex-1 ${
           focusMode
-            ? 'pt-safe pb-safe flex flex-col justify-start sm:justify-center'
-            : 'pt-2.5 sm:pt-5 main-bottom-space md:pb-12'
+            ? 'max-w-xl px-2.5 sm:px-5 pt-safe pb-safe flex flex-col justify-start sm:justify-center'
+            : 'max-w-5xl px-3 sm:px-5 pt-2.5 sm:pt-5 main-bottom-space md:pb-12'
         }`}
       >
         {children}

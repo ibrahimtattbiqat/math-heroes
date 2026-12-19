@@ -60,7 +60,7 @@ export function NumericKeypad({
   const extraKey = isFraction ? '/' : allowDecimal ? '.' : allowNegative ? '-' : null;
 
   return (
-    <div dir="ltr" className="w-full max-w-sm mx-auto space-y-2">
+    <div dir="ltr" className="w-full space-y-2">
       <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
         {keys.map((k) => (
           <button

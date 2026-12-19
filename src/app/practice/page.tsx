@@ -850,7 +850,7 @@ function PracticeContent() {
         : 'Nice Try! Practice Makes Perfect!';
 
     return (
-      <div className="max-w-lg mx-auto">
+      <div className="w-full max-w-xl mx-auto">
         <CelebrationOverlay
           triggerKey={cheerKey}
           phrase={cheerPhrase}
@@ -1004,7 +1004,7 @@ function PracticeContent() {
   const allowDec = currentQuestion.topic === 'decimals';
 
   return (
-    <div className="max-w-lg mx-auto flex flex-col gap-2 sm:gap-3">
+    <div className="w-full max-w-xl mx-auto flex flex-col gap-2.5 sm:gap-3">
       {/* Floating Balloons & Cheer Banner on Correct Answer */}
       <CelebrationOverlay
         triggerKey={cheerKey}
@@ -1655,7 +1655,7 @@ export default function PracticePage() {
   return (
     <Suspense
       fallback={
-        <div className="max-w-lg mx-auto py-16 text-center font-bold text-slate-500">
+        <div className="w-full max-w-xl mx-auto py-16 text-center font-bold text-slate-500">
           جارٍ التحميل...
         </div>
       }
