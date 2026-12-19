@@ -1,0 +1,134 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    -webkit-tap-highlight-color: transparent;
+    scroll-behavior: smooth;
+    overscroll-behavior-y: contain;
+  }
+
+  body {
+    @apply bg-cream text-ink antialiased;
+    min-height: 100dvh;
+    background-image:
+      radial-gradient(circle at 12% 10%, rgba(254, 243, 199, 0.72) 0%, transparent 40%),
+      radial-gradient(circle at 88% 8%, rgba(224, 231, 255, 0.78) 0%, transparent 42%),
+      radial-gradient(circle at 80% 88%, rgba(209, 250, 229, 0.55) 0%, transparent 42%),
+      radial-gradient(circle at 10% 90%, rgba(255, 228, 230, 0.55) 0%, transparent 40%);
+    background-attachment: fixed;
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
+  }
+
+  /* Prevent iOS Safari zoom on input focus */
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
+
+  button,
+  a {
+    touch-action: manipulation;
+  }
+}
+
+@layer components {
+  .math-card {
+    @apply bg-white rounded-3xl border border-slate-100 shadow-card;
+  }
+
+  .btn-chunky {
+    @apply inline-flex items-center justify-center gap-2 font-bold rounded-2xl transition-all duration-150 select-none active:translate-y-0.5 active:border-b-2 disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+
+  .btn-primary {
+    @apply btn-chunky bg-brand-600 text-white border-b-4 border-brand-800 hover:bg-brand-500 shadow-sm;
+  }
+
+  .btn-mint {
+    @apply btn-chunky bg-mint-500 text-white border-b-4 border-mint-700 hover:bg-mint-400 shadow-sm;
+  }
+
+  .btn-sunny {
+    @apply btn-chunky bg-sunny-400 text-slate-900 border-b-4 border-sunny-600 hover:bg-sunny-300 shadow-sm;
+  }
+
+  .btn-soft {
+    @apply btn-chunky bg-white text-slate-700 border border-slate-200 border-b-4 border-b-slate-200 hover:bg-slate-50;
+  }
+
+  .keypad-btn {
+    @apply h-14 sm:h-16 rounded-2xl font-extrabold text-2xl bg-white border border-slate-200 border-b-4 border-b-slate-300 text-slate-800 active:translate-y-0.5 active:border-b-2 active:bg-brand-50 transition-all select-none flex items-center justify-center;
+  }
+}
+
+/* Dotted math notebook background helper */
+.bg-dots {
+  background-image: radial-gradient(rgba(99, 102, 241, 0.14) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+
+/* Safe-area spacing for fixed bottom navigation on phones */
+.pb-safe {
+  padding-bottom: max(0.65rem, env(safe-area-inset-bottom));
+}
+
+.pt-safe {
+  padding-top: max(0.65rem, env(safe-area-inset-top));
+}
+
+.main-bottom-space {
+  padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
+}
+
+/* Clean A4 Worksheet Print Styling */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 10mm;
+  }
+
+  body {
+    background: #ffffff !important;
+    background-image: none !important;
+    color: #0f172a !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-only-sheet {
+    box-shadow: none !important;
+    border: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    transform: none !important;
+  }
+
+  .worksheet-page {
+    box-shadow: none !important;
+    border: none !important;
+    border-radius: 0 !important;
+    margin: 0 !important;
+    width: 100% !important;
+    min-height: auto !important;
+    page-break-after: always;
+    break-after: page;
+  }
+
+  .worksheet-page:last-child {
+    page-break-after: auto;
+    break-after: auto;
+  }
+
+  .worksheet-question {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+}

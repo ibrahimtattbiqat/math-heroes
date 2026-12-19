@@ -1,0 +1,312 @@
+'use client';
+
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { BADGES } from '@/lib/badges';
+import {
+  DEFAULT_PROGRESS,
+  applyAnswerToProgress,
+  applySessionComplete,
+  loadProgress,
+  saveProgress,
+} from '@/lib/storage';
+import {
+  AgeGroupId,
+  BadgeDef,
+  DigitStyle,
+  Lang,
+  Question,
+  TopicId,
+  UserPreferences,
+  UserProgress,
+} from '@/lib/types';
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
+}
+
+interface AppContextValue {
+  hydrated: boolean;
+  progress: UserProgress;
+  lang: Lang;
+  digits: DigitStyle;
+  sound: boolean;
+  ageGroup: AgeGroupId;
+  isOnline: boolean;
+  swReady: boolean;
+  canInstall: boolean;
+  isStandalone: boolean;
+  isIos: boolean;
+  installApp: () => Promise<'accepted' | 'dismissed' | 'unavailable'>;
+  updatePreferences: (patch: Partial<UserPreferences>) => void;
+  recordAnswer: (question: Question, isCorrect: boolean, userAnswer: string, streak: number) => void;
+  recordSession: (info: {
+    ageGroup: AgeGroupId;
+    topic: TopicId;
+    score: number;
+    total: number;
+    durationSec: number;
+  }) => { starsEarned: number; xpEarned: number; newlyUnlocked: string[] };
+  resolveMistake: (mistakeId: string) => void;
+  clearMistakes: () => void;
+  incrementTraced: () => void;
+  incrementPdfExport: () => void;
+  resetAllProgress: () => void;
+  activeBadgeToast: BadgeDef | null;
+  dismissBadgeToast: () => void;
+}
+
+const AppContext = createContext<AppContextValue | null>(null);
+
+export function AppProvider({ children }: { children: React.ReactNode }) {
+  const [hydrated, setHydrated] = useState(false);
+  const [progress, setProgress] = useState<UserProgress>(DEFAULT_PROGRESS);
+  const [isOnline, setIsOnline] = useState(true);
+  const [swReady, setSwReady] = useState(false);
+  const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [isStandalone, setIsStandalone] = useState(false);
+  const [isIos, setIsIos] = useState(false);
+  const [activeBadgeToast, setActiveBadgeToast] = useState<BadgeDef | null>(null);
+
+  const showUnlocked = useCallback((ids: string[]) => {
+    if (ids.length === 0) return;
+    const badge = BADGES.find((b) => b.id === ids[0]);
+    if (badge) {
+      setActiveBadgeToast(badge);
+    }
+  }, []);
+
+  useEffect(() => {
+    const loaded = loadProgress();
+    setProgress(loaded);
+    setHydrated(true);
+
+    // Online / offline status
+    setIsOnline(typeof navigator !== 'undefined' ? navigator.onLine : true);
+    const handleOnline = () => setIsOnline(true);
+    const handleOffline = () => setIsOnline(false);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+
+    // Standalone / iOS detection
+    const standalone =
+      window.matchMedia('(display-mode: standalone)').matches ||
+      (window.navigator as unknown as { standalone?: boolean }).standalone === true;
+    setIsStandalone(standalone);
+    const ua = window.navigator.userAgent || '';
+    setIsIos(/iPad|iPhone|iPod/.test(ua) && !('MSStream' in window));
+
+    // PWA install prompt
+    const handleBeforeInstall = (e: Event) => {
+      e.preventDefault();
+      setDeferredPrompt(e as BeforeInstallPromptEvent);
+    };
+    window.addEventListener('beforeinstallprompt', handleBeforeInstall);
+
+    const handleInstalled = () => {
+      setIsStandalone(true);
+      setDeferredPrompt(null);
+    };
+    window.addEventListener('appinstalled', handleInstalled);
+
+    // Register Service Worker (respects GitHub Pages basePath!)
+    if ('serviceWorker' in navigator) {
+      const basePath = process.env.NEXT_PUBLIC_BASE_PATH || '';
+      const swUrl = `${basePath}/sw.js`;
+      navigator.serviceWorker
+        .register(swUrl, { scope: `${basePath}/` })
+        .then((reg) => {
+          if (reg.active) setSwReady(true);
+          reg.addEventListener('updatefound', () => {
+            const installing = reg.installing;
+            if (!installing) return;
+            installing.addEventListener('statechange', () => {
+              if (installing.state === 'activated') {
+                setSwReady(true);
+              }
+            });
+          });
+        })
+        .catch(() => {
+          // Dev mode without sw.js is fine
+        });
+    }
+
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+      window.removeEventListener('beforeinstallprompt', handleBeforeInstall);
+      window.removeEventListener('appinstalled', handleInstalled);
+    };
+  }, []);
+
+  // Sync HTML dir/lang attribute cleanly whenever language changes
+  useEffect(() => {
+    if (!hydrated) return;
+    const lang = progress.preferences.lang;
+    document.documentElement.lang = lang;
+    document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+  }, [hydrated, progress.preferences.lang]);
+
+  // Auto-hide badge toast
+  useEffect(() => {
+    if (!activeBadgeToast) return;
+    const t = window.setTimeout(() => setActiveBadgeToast(null), 4200);
+    return () => window.clearTimeout(t);
+  }, [activeBadgeToast]);
+
+  const updateProgress = useCallback((updater: (prev: UserProgress) => UserProgress) => {
+    setProgress((prev) => {
+      const next = updater(prev);
+      saveProgress(next);
+      return next;
+    });
+  }, []);
+
+  const updatePreferences = useCallback(
+    (patch: Partial<UserPreferences>) => {
+      updateProgress((prev) => ({
+        ...prev,
+        preferences: { ...prev.preferences, ...patch },
+      }));
+    },
+    [updateProgress]
+  );
+
+  const recordAnswer = useCallback(
+    (question: Question, isCorrect: boolean, userAnswer: string, streak: number) => {
+      let unlocked: string[] = [];
+      setProgress((prev) => {
+        const res = applyAnswerToProgress(prev, question, isCorrect, userAnswer, streak);
+        unlocked = res.newlyUnlocked;
+        saveProgress(res.next);
+        return res.next;
+      });
+      if (unlocked.length > 0) showUnlocked(unlocked);
+    },
+    [showUnlocked]
+  );
+
+  const recordSession = useCallback(
+    (info: {
+      ageGroup: AgeGroupId;
+      topic: TopicId;
+      score: number;
+      total: number;
+      durationSec: number;
+    }) => {
+      let result = { starsEarned: 0, xpEarned: 0, newlyUnlocked: [] as string[] };
+      setProgress((prev) => {
+        const res = applySessionComplete(prev, info);
+        result = {
+          starsEarned: res.starsEarned,
+          xpEarned: res.xpEarned,
+          newlyUnlocked: res.newlyUnlocked,
+        };
+        saveProgress(res.next);
+        return res.next;
+      });
+      if (result.newlyUnlocked.length > 0) {
+        showUnlocked(result.newlyUnlocked);
+      }
+      return result;
+    },
+    [showUnlocked]
+  );
+
+  const resolveMistake = useCallback(
+    (mistakeId: string) => {
+      updateProgress((prev) => ({
+        ...prev,
+        mistakes: prev.mistakes.filter((m) => m.id !== mistakeId),
+      }));
+    },
+    [updateProgress]
+  );
+
+  const clearMistakes = useCallback(() => {
+    updateProgress((prev) => ({ ...prev, mistakes: [] }));
+  }, [updateProgress]);
+
+  const incrementTraced = useCallback(() => {
+    let unlocked: string[] = [];
+    setProgress((prev) => {
+      const next = { ...prev, tracedCount: prev.tracedCount + 1 };
+      const hasTracer = prev.unlockedBadges.includes('tracer');
+      if (!hasTracer && next.tracedCount >= 5) {
+        next.unlockedBadges = [...prev.unlockedBadges, 'tracer'];
+        unlocked = ['tracer'];
+      }
+      saveProgress(next);
+      return next;
+    });
+    if (unlocked.length > 0) showUnlocked(unlocked);
+  }, [showUnlocked]);
+
+  const incrementPdfExport = useCallback(() => {
+    let unlocked: string[] = [];
+    setProgress((prev) => {
+      const next = { ...prev, pdfsExported: prev.pdfsExported + 1 };
+      const hasPdf = prev.unlockedBadges.includes('pdf_pro');
+      if (!hasPdf && next.pdfsExported >= 1) {
+        next.unlockedBadges = [...prev.unlockedBadges, 'pdf_pro'];
+        unlocked = ['pdf_pro'];
+      }
+      saveProgress(next);
+      return next;
+    });
+    if (unlocked.length > 0) showUnlocked(unlocked);
+  }, [showUnlocked]);
+
+  const resetAllProgress = useCallback(() => {
+    setProgress((prev) => {
+      const fresh: UserProgress = {
+        ...DEFAULT_PROGRESS,
+        preferences: prev.preferences,
+      };
+      saveProgress(fresh);
+      return fresh;
+    });
+  }, []);
+
+  const installApp = useCallback(async () => {
+    if (!deferredPrompt) return 'unavailable';
+    await deferredPrompt.prompt();
+    const choice = await deferredPrompt.userChoice;
+    setDeferredPrompt(null);
+    return choice.outcome;
+  }, [deferredPrompt]);
+
+  const value: AppContextValue = {
+    hydrated,
+    progress,
+    lang: progress.preferences.lang,
+    digits: progress.preferences.digits,
+    sound: progress.preferences.sound,
+    ageGroup: progress.preferences.ageGroup,
+    isOnline,
+    swReady,
+    canInstall: !!deferredPrompt && !isStandalone,
+    isStandalone,
+    isIos,
+    installApp,
+    updatePreferences,
+    recordAnswer,
+    recordSession,
+    resolveMistake,
+    clearMistakes,
+    incrementTraced,
+    incrementPdfExport,
+    resetAllProgress,
+    activeBadgeToast,
+    dismissBadgeToast: () => setActiveBadgeToast(null),
+  };
+
+  return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
+}
+
+export function useApp() {
+  const ctx = useContext(AppContext);
+  if (!ctx) throw new Error('useApp must be used inside AppProvider');
+  return ctx;
+}

@@ -1,0 +1,255 @@
+import { BADGES } from './badges';
+import {
+  AgeGroupId,
+  MistakeItem,
+  Question,
+  SessionRecord,
+  TopicId,
+  UserPreferences,
+  UserProgress,
+} from './types';
+
+const STORAGE_KEY = 'math_heroes_progress_v1';
+
+export function getTodayKey(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function getYesterdayKey(): string {
+  const dt = new Date();
+  dt.setDate(dt.getDate() - 1);
+  const y = dt.getFullYear();
+  const m = String(dt.getMonth() + 1).padStart(2, '0');
+  const d = String(dt.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export const DEFAULT_PREFERENCES: UserPreferences = {
+  lang: 'ar',
+  digits: 'western',
+  sound: true,
+  childName: '',
+  ageGroup: 'explorers',
+  useCustomKeypad: true,
+};
+
+export const DEFAULT_PROGRESS: UserProgress = {
+  xp: 0,
+  stars: 0,
+  streakDays: 0,
+  lastActiveDate: null,
+  todaySolved: 0,
+  todayGoal: 15,
+  totalSolved: 0,
+  totalCorrect: 0,
+  bestAnswerStreak: 0,
+  topicStats: {},
+  mistakes: [],
+  sessions: [],
+  unlockedBadges: [],
+  tracedCount: 0,
+  pdfsExported: 0,
+  preferences: DEFAULT_PREFERENCES,
+};
+
+export function loadProgress(): UserProgress {
+  if (typeof window === 'undefined') return DEFAULT_PROGRESS;
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return DEFAULT_PROGRESS;
+    const parsed = JSON.parse(raw) as Partial<UserProgress>;
+    const today = getTodayKey();
+    const yesterday = getYesterdayKey();
+
+    let streakDays = parsed.streakDays ?? 0;
+    let todaySolved = parsed.todaySolved ?? 0;
+    if (parsed.lastActiveDate !== today) {
+      todaySolved = 0;
+      if (parsed.lastActiveDate && parsed.lastActiveDate !== yesterday) {
+        streakDays = 0;
+      }
+    }
+
+    return {
+      ...DEFAULT_PROGRESS,
+      ...parsed,
+      streakDays,
+      todaySolved,
+      topicStats: parsed.topicStats ?? {},
+      mistakes: Array.isArray(parsed.mistakes) ? parsed.mistakes.slice(0, 60) : [],
+      sessions: Array.isArray(parsed.sessions) ? parsed.sessions.slice(0, 40) : [],
+      unlockedBadges: Array.isArray(parsed.unlockedBadges) ? parsed.unlockedBadges : [],
+      preferences: {
+        ...DEFAULT_PREFERENCES,
+        ...(parsed.preferences ?? {}),
+      },
+    };
+  } catch {
+    return DEFAULT_PROGRESS;
+  }
+}
+
+export function saveProgress(progress: UserProgress): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(progress));
+  } catch {
+    // Ignore storage quota errors gracefully in private mode
+  }
+}
+
+export function evaluateNewBadges(progress: UserProgress): string[] {
+  const existing = new Set(progress.unlockedBadges);
+  const newlyUnlocked: string[] = [];
+  for (const badge of BADGES) {
+    if (!existing.has(badge.id) && badge.condition(progress)) {
+      newlyUnlocked.push(badge.id);
+    }
+  }
+  return newlyUnlocked;
+}
+
+export function applyAnswerToProgress(
+  prev: UserProgress,
+  question: Question,
+  isCorrect: boolean,
+  userAnswer: string,
+  currentStreak: number
+): { next: UserProgress; newlyUnlocked: string[] } {
+  const today = getTodayKey();
+  const yesterday = getYesterdayKey();
+
+  const isFirstToday = prev.lastActiveDate !== today;
+  const streakDays = isFirstToday
+    ? prev.lastActiveDate === yesterday
+      ? prev.streakDays + 1
+      : 1
+    : Math.max(1, prev.streakDays);
+
+  const prevTopic = prev.topicStats[question.topic] ?? {
+    attempted: 0,
+    correct: 0,
+    bestStreak: 0,
+    lastLevel: question.level,
+  };
+
+  const nextTopic = {
+    attempted: prevTopic.attempted + 1,
+    correct: prevTopic.correct + (isCorrect ? 1 : 0),
+    bestStreak: Math.max(prevTopic.bestStreak, currentStreak),
+    lastLevel: question.level,
+  };
+
+  let mistakes = [...prev.mistakes];
+  if (!isCorrect) {
+    const newMistake: MistakeItem = {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      question,
+      userAnswer,
+      timestamp: Date.now(),
+      resolved: false,
+    };
+    // Avoid duplicating exact same prompt text
+    mistakes = [
+      newMistake,
+      ...mistakes.filter((m) => m.question.display !== question.display || m.question.topic !== question.topic),
+    ].slice(0, 40);
+  }
+
+  const xpGain = isCorrect ? 8 + question.level * 2 : 2;
+  const nextBase: UserProgress = {
+    ...prev,
+    xp: prev.xp + xpGain,
+    streakDays,
+    lastActiveDate: today,
+    todaySolved: (isFirstToday ? 0 : prev.todaySolved) + 1,
+    totalSolved: prev.totalSolved + 1,
+    totalCorrect: prev.totalCorrect + (isCorrect ? 1 : 0),
+    bestAnswerStreak: Math.max(prev.bestAnswerStreak, currentStreak),
+    topicStats: {
+      ...prev.topicStats,
+      [question.topic]: nextTopic,
+    },
+    mistakes,
+  };
+
+  const newlyUnlocked = evaluateNewBadges(nextBase);
+  return {
+    next: {
+      ...nextBase,
+      unlockedBadges: [...nextBase.unlockedBadges, ...newlyUnlocked],
+    },
+    newlyUnlocked,
+  };
+}
+
+export function applySessionComplete(
+  prev: UserProgress,
+  info: {
+    ageGroup: AgeGroupId;
+    topic: TopicId;
+    score: number;
+    total: number;
+    durationSec: number;
+  }
+): { next: UserProgress; starsEarned: number; xpEarned: number; newlyUnlocked: string[] } {
+  const ratio = info.total > 0 ? info.score / info.total : 0;
+  const starsEarned = ratio >= 0.9 ? 3 : ratio >= 0.7 ? 2 : ratio >= 0.4 ? 1 : 0;
+  const xpEarned = starsEarned * 15 + info.score * 5;
+
+  const record: SessionRecord = {
+    id: `${Date.now()}`,
+    date: new Date().toISOString(),
+    ageGroup: info.ageGroup,
+    topic: info.topic,
+    score: info.score,
+    total: info.total,
+    starsEarned,
+    xpEarned,
+    durationSec: info.durationSec,
+  };
+
+  const nextBase: UserProgress = {
+    ...prev,
+    stars: prev.stars + starsEarned,
+    xp: prev.xp + xpEarned,
+    sessions: [record, ...prev.sessions].slice(0, 30),
+  };
+
+  const newlyUnlocked = evaluateNewBadges(nextBase);
+  return {
+    next: {
+      ...nextBase,
+      unlockedBadges: [...nextBase.unlockedBadges, ...newlyUnlocked],
+    },
+    starsEarned,
+    xpEarned,
+    newlyUnlocked,
+  };
+}
+
+export function getLevelFromXp(xp: number): {
+  level: number;
+  currentXp: number;
+  nextLevelXp: number;
+  percent: number;
+} {
+  let level = 1;
+  let remaining = xp;
+  let needed = 100;
+  while (remaining >= needed) {
+    remaining -= needed;
+    level++;
+    needed = 100 + (level - 1) * 40;
+  }
+  return {
+    level,
+    currentXp: remaining,
+    nextLevelXp: needed,
+    percent: Math.min(100, Math.round((remaining / needed) * 100)),
+  };
+}
