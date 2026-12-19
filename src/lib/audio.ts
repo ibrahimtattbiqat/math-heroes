@@ -140,23 +140,31 @@ export function pickCheerPhrase(lang: Lang, childName?: string): string {
   return list[Math.floor(Math.random() * list.length)];
 }
 
+function stripEmojis(text: string): string {
+  return text.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu, '').trim();
+}
+
 /** Speaks a cheerful short phrase via browser Web Speech API when available */
 export function speakCheer(phrase: string, lang: Lang, enabled = true) {
   if (!enabled || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+  const cleanText = stripEmojis(phrase);
+  if (!cleanText) return;
   try {
-    window.speechSynthesis.cancel();
-    const utter = new SpeechSynthesisUtterance(phrase);
+    const synth = window.speechSynthesis;
+    if (synth.speaking || synth.pending) synth.cancel();
+    if (synth.paused) synth.resume();
+    const utter = new SpeechSynthesisUtterance(cleanText);
     utter.lang = lang === 'ar' ? 'ar-EG' : 'en-US';
-    utter.rate = 1.05;
-    utter.pitch = 1.2;
-    utter.volume = 0.85;
-    const voices = window.speechSynthesis.getVoices();
+    utter.rate = 0.98;
+    utter.pitch = 1.12;
+    utter.volume = 1;
+    const voices = synth.getVoices();
     const matching = voices.find((v) =>
       lang === 'ar' ? v.lang.toLowerCase().startsWith('ar') : v.lang.toLowerCase().startsWith('en')
     );
     if (matching) utter.voice = matching;
     if (matching || lang === 'en') {
-      window.speechSynthesis.speak(utter);
+      synth.speak(utter);
     }
   } catch {
     // Gracefully skip if device speech engine is busy or unavailable offline
@@ -191,22 +199,21 @@ export function playTapSound(enabled = true) {
   playTone(540, 0.05, 'triangle', 0.055);
 }
 
-/** Joyful balloon pop + ascending fanfare + gentle applause + optional spoken cheer */
+/** Joyful ascending fanfare + gentle applause + synchronous spoken cheer (mobile-safe!) */
 export function playCorrectSound(enabled = true, streak = 1, lang?: Lang, phrase?: string) {
   if (!enabled) return;
 
-  playTone(523.25, 0.13, 'sine', 0.14, 0); // C5
-  playTone(659.25, 0.13, 'sine', 0.14, 0.06); // E5
-  playTone(783.99, 0.16, 'sine', 0.15, 0.12); // G5
-  playTone(1046.5, 0.28, 'triangle', 0.16, 0.19); // C6 sparkle!
-
-  playApplauseShimmer(streak >= 3 ? 0.8 : 0.45, streak >= 3 ? 0.09 : 0.06);
-
+  // Call speech synchronously inside the tap gesture so iOS Safari & Android Chrome NEVER block it!
   if (lang && phrase) {
-    window.setTimeout(() => {
-      speakCheer(phrase, lang, enabled);
-    }, 180);
+    speakCheer(phrase, lang, enabled);
   }
+
+  playTone(523.25, 0.12, 'sine', 0.09, 0); // C5
+  playTone(659.25, 0.12, 'sine', 0.09, 0.06); // E5
+  playTone(783.99, 0.15, 'sine', 0.1, 0.12); // G5
+  playTone(1046.5, 0.24, 'triangle', 0.1, 0.18); // C6 sparkle!
+
+  playApplauseShimmer(streak >= 3 ? 0.65 : 0.4, streak >= 3 ? 0.055 : 0.04);
 }
 
 export function playWrongSound(enabled = true) {
@@ -215,11 +222,14 @@ export function playWrongSound(enabled = true) {
   playTone(215, 0.18, 'triangle', 0.1, 0.08);
 }
 
-export function playCelebrateSound(enabled = true) {
+export function playCelebrateSound(enabled = true, lang?: Lang, phrase?: string) {
   if (!enabled) return;
+  if (lang && phrase) {
+    speakCheer(phrase, lang, enabled);
+  }
   const notes = [523.25, 659.25, 783.99, 1046.5, 1318.5];
   notes.forEach((n, i) => {
-    playTone(n, 0.26, 'triangle', 0.15, i * 0.08);
+    playTone(n, 0.24, 'triangle', 0.1, i * 0.08);
   });
-  playApplauseShimmer(1.1, 0.1);
+  playApplauseShimmer(0.9, 0.06);
 }

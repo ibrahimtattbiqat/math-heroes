@@ -562,21 +562,19 @@ function PracticeContent() {
       unlockedNextLevel: res.unlockedNextLevel,
       durationSec,
     });
-    setCheerPhrase(
+    const summaryCheer =
       lang === 'ar'
         ? res.unlockedNextLevel && activeGameLevel
-          ? `🎉 برافو يا ${firstName || 'بطل'}! فتحت مستوى ${formatDigits(activeGameLevel + 1, digits)}!`
-          : firstName
-          ? `🎉 أحسنت يا ${firstName}!`
-          : '🎉 أحسنت يا بطل!'
-        : firstName
-        ? `🎉 Awesome, ${firstName}!`
-        : '🎉 Awesome Hero!'
-    );
+          ? `🎉 برافو يا ${firstName || 'أحمد'}! فتحت مستوى ${formatDigits(activeGameLevel + 1, digits)}!`
+          : `🎉 أحسنت يا ${firstName || 'أحمد'}!`
+        : res.unlockedNextLevel && activeGameLevel
+        ? `🎉 Awesome, ${firstName || 'Ahmed'}! Level ${activeGameLevel + 1} unlocked!`
+        : `🎉 Awesome, ${firstName || 'Ahmed'}!`;
+    setCheerPhrase(summaryCheer);
     setCheerBig(true);
     setCheerKey((k) => k + 1);
     setPhase('summary');
-    playCelebrateSound(sound);
+    playCelebrateSound(sound, lang, summaryCheer);
     confetti({
       particleCount: 110,
       spread: 90,
