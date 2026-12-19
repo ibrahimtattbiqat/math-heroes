@@ -1,12 +1,15 @@
 'use client';
 
+import { Lang } from './types';
+
 let audioCtx: AudioContext | null = null;
 
 function getCtx(): AudioContext | null {
   if (typeof window === 'undefined') return null;
   if (!audioCtx) {
     const AudioContextClass =
-      window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     if (!AudioContextClass) return null;
     audioCtx = new AudioContextClass();
   }
@@ -42,28 +45,124 @@ function playTone(
   osc.stop(start + duration + 0.02);
 }
 
-export function playTapSound(enabled = true) {
-  if (!enabled) return;
-  playTone(520, 0.055, 'triangle', 0.06);
+/** Light filtered-noise applause burst so cheering feels warm & lively offline */
+function playApplauseShimmer(duration = 0.55, volume = 0.08) {
+  const ctx = getCtx();
+  if (!ctx) return;
+  const sampleRate = ctx.sampleRate;
+  const claps = 7;
+
+  for (let i = 0; i < claps; i++) {
+    const offset = i * (duration / claps) + Math.random() * 0.03;
+    const bufLen = Math.floor(sampleRate * 0.06);
+    const buffer = ctx.createBuffer(1, bufLen, sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let j = 0; j < bufLen; j++) {
+      data[j] = (Math.random() * 2 - 1) * Math.exp(-j / (bufLen * 0.25));
+    }
+
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = 1100 + Math.random() * 900;
+    filter.Q.value = 1.4;
+
+    const gain = ctx.createGain();
+    gain.gain.value = volume * (0.7 + Math.random() * 0.5);
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    src.start(ctx.currentTime + offset);
+  }
 }
 
-export function playCorrectSound(enabled = true) {
+export const CHEER_PHRASES_AR = [
+  'أحسنت يا بطل!',
+  'ممتاز جداً!',
+  'برافو عليك!',
+  'رائع ومذهل!',
+  'يا عبقري!',
+  'إجابة خارقة!',
+  'شاطر جداً!',
+  'استمر يا بطل!',
+];
+
+export const CHEER_PHRASES_EN = [
+  'Awesome job!',
+  'Super smart!',
+  'You nailed it!',
+  'Brilliant!',
+  'Way to go!',
+  'Math hero!',
+  'Fantastic!',
+  'Keep it up!',
+];
+
+export function pickCheerPhrase(lang: Lang): string {
+  const list = lang === 'ar' ? CHEER_PHRASES_AR : CHEER_PHRASES_EN;
+  return list[Math.floor(Math.random() * list.length)];
+}
+
+/** Speaks a cheerful short phrase via browser Web Speech API when available */
+export function speakCheer(phrase: string, lang: Lang, enabled = true) {
+  if (!enabled || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+  try {
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(phrase);
+    utter.lang = lang === 'ar' ? 'ar-EG' : 'en-US';
+    utter.rate = 1.05;
+    utter.pitch = 1.2;
+    utter.volume = 0.85;
+    const voices = window.speechSynthesis.getVoices();
+    const matching = voices.find((v) =>
+      lang === 'ar' ? v.lang.toLowerCase().startsWith('ar') : v.lang.toLowerCase().startsWith('en')
+    );
+    if (matching) utter.voice = matching;
+    if (matching || lang === 'en') {
+      window.speechSynthesis.speak(utter);
+    }
+  } catch {
+    // Gracefully skip if device speech engine is busy or unavailable offline
+  }
+}
+
+export function playTapSound(enabled = true) {
   if (!enabled) return;
-  playTone(523.25, 0.12, 'sine', 0.14, 0); // C5
-  playTone(659.25, 0.12, 'sine', 0.14, 0.07); // E5
-  playTone(783.99, 0.22, 'sine', 0.16, 0.14); // G5
+  playTone(540, 0.05, 'triangle', 0.055);
+}
+
+/** Joyful balloon pop + ascending fanfare + gentle applause + optional spoken cheer */
+export function playCorrectSound(enabled = true, streak = 1, lang?: Lang, phrase?: string) {
+  if (!enabled) return;
+
+  playTone(523.25, 0.13, 'sine', 0.14, 0); // C5
+  playTone(659.25, 0.13, 'sine', 0.14, 0.06); // E5
+  playTone(783.99, 0.16, 'sine', 0.15, 0.12); // G5
+  playTone(1046.5, 0.28, 'triangle', 0.16, 0.19); // C6 sparkle!
+
+  playApplauseShimmer(streak >= 3 ? 0.8 : 0.45, streak >= 3 ? 0.09 : 0.06);
+
+  if (lang && phrase) {
+    window.setTimeout(() => {
+      speakCheer(phrase, lang, enabled);
+    }, 180);
+  }
 }
 
 export function playWrongSound(enabled = true) {
   if (!enabled) return;
-  playTone(260, 0.14, 'triangle', 0.11, 0);
-  playTone(200, 0.2, 'triangle', 0.11, 0.09);
+  playTone(270, 0.13, 'triangle', 0.1, 0);
+  playTone(215, 0.18, 'triangle', 0.1, 0.08);
 }
 
 export function playCelebrateSound(enabled = true) {
   if (!enabled) return;
-  const notes = [523.25, 659.25, 783.99, 1046.5];
+  const notes = [523.25, 659.25, 783.99, 1046.5, 1318.5];
   notes.forEach((n, i) => {
-    playTone(n, 0.24, 'triangle', 0.14, i * 0.09);
+    playTone(n, 0.26, 'triangle', 0.15, i * 0.08);
   });
+  playApplauseShimmer(1.1, 0.1);
 }

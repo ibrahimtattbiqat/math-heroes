@@ -60,8 +60,8 @@ export function NumericKeypad({
   const extraKey = isFraction ? '/' : allowDecimal ? '.' : allowNegative ? '-' : null;
 
   return (
-    <div dir="ltr" className="w-full max-w-sm mx-auto space-y-2.5">
-      <div className="grid grid-cols-3 gap-2">
+    <div dir="ltr" className="w-full max-w-sm mx-auto space-y-2">
+      <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
         {keys.map((k) => (
           <button
             key={k}
@@ -113,7 +113,7 @@ export function NumericKeypad({
           aria-label={lang === 'ar' ? 'مسح' : 'Backspace'}
           className="keypad-btn bg-coral-50 border-coral-100 border-b-coral-200 text-coral-600"
         >
-          <Delete className="h-6 w-6" />
+          <Delete className="h-5 w-5 sm:h-6 sm:w-6" />
         </button>
       </div>
 
@@ -122,9 +122,9 @@ export function NumericKeypad({
         type="button"
         disabled={disabled || !value.trim()}
         onClick={onSubmit}
-        className="btn-mint w-full h-14 text-lg"
+        className="btn-mint w-full h-12 sm:h-13 text-base sm:text-lg"
       >
-        <Check className="h-6 w-6 stroke-[3]" />
+        <Check className="h-5 w-5 sm:h-6 sm:w-6 stroke-[3]" />
         <span>{lang === 'ar' ? 'تحقق من الإجابة' : 'Check Answer'}</span>
       </button>
     </div>

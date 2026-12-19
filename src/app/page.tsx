@@ -72,7 +72,7 @@ export default function HomePage() {
             {/* Primary Thumb-Friendly Actions */}
             <div className="flex flex-wrap gap-2.5 pt-1">
               <Link
-                href={`/practice?age=${ageGroup}&topic=mixed&mode=progressive&count=10`}
+                href={`/practice?age=${ageGroup}&topic=mixed&mode=progressive&count=0`}
                 className="btn-sunny px-5 py-3 text-sm sm:text-base flex-1 sm:flex-none"
               >
                 <Shuffle className="h-5 w-5" />

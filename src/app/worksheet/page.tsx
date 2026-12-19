@@ -98,7 +98,7 @@ function WorksheetContent() {
     const countParam = searchParams.get('count');
 
     const initAge: AgeGroupId = ageParam && AGE_GROUPS[ageParam] ? ageParam : appAge;
-    const initCount = countParam ? Math.min(30, Math.max(6, Number(countParam) || 12)) : 12;
+    const initCount = countParam ? Math.min(60, Math.max(6, Number(countParam) || 12)) : 12;
     const ageTopics = AGE_GROUPS[initAge].topics.filter(
       (t): t is Exclude<TopicId, 'mixed'> => t !== 'mixed'
     );
@@ -407,7 +407,7 @@ function WorksheetContent() {
                 }}
                 className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-bold outline-none"
               >
-                {[8, 10, 12, 16, 20, 24, 30].map((c) => (
+                {[8, 10, 12, 16, 20, 24, 30, 40, 50, 60].map((c) => (
                   <option key={c} value={c}>
                     {formatDigits(c, appDigits)}
                   </option>

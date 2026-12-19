@@ -61,8 +61,60 @@
   }
 
   .keypad-btn {
-    @apply h-14 sm:h-16 rounded-2xl font-extrabold text-2xl bg-white border border-slate-200 border-b-4 border-b-slate-300 text-slate-800 active:translate-y-0.5 active:border-b-2 active:bg-brand-50 transition-all select-none flex items-center justify-center;
+    @apply h-12 sm:h-14 rounded-2xl font-extrabold text-xl sm:text-2xl bg-white border border-slate-200 border-b-4 border-b-slate-300 text-slate-800 active:translate-y-0.5 active:border-b-2 active:bg-brand-50 transition-all select-none flex items-center justify-center;
   }
+}
+
+/* Balloon celebration animations */
+@keyframes balloonRise {
+  0% {
+    transform: translate3d(0, 0, 0) rotate(-4deg) scale(0.9);
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  50% {
+    transform: translate3d(var(--balloon-drift, 14px), -55vh, 0) rotate(5deg) scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(calc(var(--balloon-drift, 14px) * -0.6), -122vh, 0) rotate(-6deg) scale(1.06);
+    opacity: 0;
+  }
+}
+
+@keyframes cheerPop {
+  0% {
+    transform: translate(-50%, 10px) scale(0.7);
+    opacity: 0;
+  }
+  18% {
+    transform: translate(-50%, 0px) scale(1.06);
+    opacity: 1;
+  }
+  30% {
+    transform: translate(-50%, 0px) scale(1);
+    opacity: 1;
+  }
+  82% {
+    transform: translate(-50%, -6px) scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(-50%, -22px) scale(0.92);
+    opacity: 0;
+  }
+}
+
+.animate-balloon-rise {
+  animation-name: balloonRise;
+  animation-timing-function: cubic-bezier(0.22, 0.61, 0.36, 1);
+  animation-fill-mode: forwards;
+}
+
+.animate-cheer-pop {
+  animation: cheerPop 1.9s ease-out forwards;
 }
 
 /* Dotted math notebook background helper */
@@ -81,7 +133,7 @@
 }
 
 .main-bottom-space {
-  padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
+  padding-bottom: calc(4.9rem + env(safe-area-inset-bottom));
 }
 
 /* Clean A4 Worksheet Print Styling */
