@@ -153,12 +153,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  // Sync HTML dir/lang attribute cleanly whenever language changes
+  // Sync HTML dir/lang attribute and font family cleanly whenever language changes
   useEffect(() => {
     if (!hydrated) return;
     const lang = progress.preferences.lang;
     document.documentElement.lang = lang;
     document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+    document.body.classList.toggle('font-arabic', lang === 'ar');
+    document.body.classList.toggle('font-latin', lang === 'en');
   }, [hydrated, progress.preferences.lang]);
 
   // Auto-hide badge toast

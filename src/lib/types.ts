@@ -167,6 +167,7 @@ export interface UserPreferences {
   ageGroup: AgeGroupId;
   useCustomKeypad: boolean;
   activeAvatar: string;
+  langDefaultV2?: boolean;
 }
 
 export interface UserProgress {

@@ -824,7 +824,7 @@ export default function WorksheetPage() {
   return (
     <Suspense
       fallback={
-        <div className="py-16 text-center font-bold text-slate-500">جارٍ التحميل...</div>
+        <div className="py-16 text-center font-bold text-slate-500">Loading...</div>
       }
     >
       <WorksheetContent />

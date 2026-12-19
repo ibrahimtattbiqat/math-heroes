@@ -1,15 +1,15 @@
 {
-  "name": "أبطال الرياضيات - Math Heroes",
-  "short_name": "الرياضيات",
-  "description": "تمارين رياضيات تفاعلية للأطفال من 6 إلى 15 سنة تعمل بدون إنترنت مع تصدير PDF.",
+  "name": "Math Heroes - أبطال الرياضيات",
+  "short_name": "Math Heroes",
+  "description": "Interactive offline math practice game with 50 levels per world, English number words & PDF worksheets.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#FFFBF5",
   "theme_color": "#4F46E5",
-  "lang": "ar",
-  "dir": "rtl",
+  "lang": "en",
+  "dir": "ltr",
   "categories": ["education", "kids", "games"],
   "icons": [
     {

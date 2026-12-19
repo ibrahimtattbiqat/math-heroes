@@ -29,13 +29,14 @@ export function getYesterdayKey(): string {
 }
 
 export const DEFAULT_PREFERENCES: UserPreferences = {
-  lang: 'ar',
+  lang: 'en',
   digits: 'western',
   sound: true,
-  childName: 'أحمد إبراهيم',
+  childName: 'Ahmed Ibrahim',
   ageGroup: 'explorers',
   useCustomKeypad: true,
   activeAvatar: 'hero_star',
+  langDefaultV2: true,
 };
 
 export const DEFAULT_PROGRESS: UserProgress = {
@@ -96,6 +97,9 @@ export function loadProgress(): UserProgress {
       preferences: {
         ...DEFAULT_PREFERENCES,
         ...(parsed.preferences ?? {}),
+        // One-time switch to English default for existing visitors (future toggles stick!)
+        lang: parsed.preferences?.langDefaultV2 ? (parsed.preferences.lang ?? 'en') : 'en',
+        langDefaultV2: true,
         childName: parsed.preferences?.childName?.trim() || DEFAULT_PREFERENCES.childName,
       },
     };

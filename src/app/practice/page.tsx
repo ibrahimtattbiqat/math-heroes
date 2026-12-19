@@ -220,6 +220,47 @@ function PracticeContent() {
     setFocusMode(phase === 'playing' || phase === 'summary');
     return () => setFocusMode(false);
   }, [phase, setFocusMode]);
+
+  // Keep mobile screen awake while solving questions (Screen Wake Lock API)
+  useEffect(() => {
+    if (phase !== 'playing' || typeof navigator === 'undefined') return;
+    const wakeLockApi = (
+      navigator as unknown as {
+        wakeLock?: { request: (type: 'screen') => Promise<{ release: () => Promise<void> }> };
+      }
+    ).wakeLock;
+    if (!wakeLockApi) return;
+
+    let activeSentinel: { release: () => Promise<void> } | null = null;
+    let cancelled = false;
+
+    const acquire = async () => {
+      try {
+        if (document.visibilityState === 'visible' && !cancelled) {
+          activeSentinel = await wakeLockApi.request('screen');
+        }
+      } catch {
+        // Ignore if battery saver / unsupported browser denies wake lock
+      }
+    };
+
+    acquire();
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        acquire();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      cancelled = true;
+      document.removeEventListener('visibilitychange', handleVisibility);
+      if (activeSentinel) {
+        activeSentinel.release().catch(() => {});
+      }
+    };
+  }, [phase]);
   const [selectedAge, setSelectedAge] = useState<AgeGroupId>(savedAge);
   const [selectedTopic, setSelectedTopic] = useState<TopicId>('mixed');
   const [difficultyMode, setDifficultyMode] = useState<DifficultyMode>('progressive');
@@ -1656,7 +1697,7 @@ export default function PracticePage() {
     <Suspense
       fallback={
         <div className="w-full max-w-xl mx-auto py-16 text-center font-bold text-slate-500">
-          جارٍ التحميل...
+          Loading...
         </div>
       }
     >

@@ -21,9 +21,9 @@ const nunito = Nunito({
 const basePath = process.env.NEXT_PUBLIC_BASE_PATH || '';
 
 export const metadata: Metadata = {
-  title: 'أبطال الرياضيات | Math Heroes',
+  title: 'Math Heroes | أبطال الرياضيات',
   description:
-    'تمارين رياضيات تفاعلية وممتعة للأطفال من 6 إلى 15 سنة مع تدرج ذكي، كتابة الحروف والأرقام، عمل بدون إنترنت وتصدير أوراق عمل PDF.',
+    'Interactive mobile-first math adventure for kids with 50 progressive levels per world, English number words 1–100, offline PWA support & PDF worksheets.',
   manifest: `${basePath}/manifest.json`,
   icons: {
     icon: `${basePath}/icons/icon-192.png`,
@@ -32,7 +32,7 @@ export const metadata: Metadata = {
   appleWebApp: {
     capable: true,
     statusBarStyle: 'default',
-    title: 'أبطال الرياضيات',
+    title: 'Math Heroes',
   },
   formatDetection: {
     telephone: false,
@@ -51,12 +51,12 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html
-      lang="ar"
-      dir="rtl"
+      lang="en"
+      dir="ltr"
       className={`${cairo.variable} ${nunito.variable}`}
       suppressHydrationWarning
     >
-      <body className="font-arabic" suppressHydrationWarning>
+      <body className="font-latin" suppressHydrationWarning>
         <AppProvider>
           <AppShell>{children}</AppShell>
         </AppProvider>
