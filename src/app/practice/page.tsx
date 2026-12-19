@@ -9,16 +9,19 @@ import {
   ArrowRight,
   Check,
   CheckCircle2,
+  Coins,
+  Delete,
   FileDown,
   Flame,
   Keyboard,
   Lightbulb,
+  Map as MapIcon,
   PenTool,
   Play,
   RotateCcw,
   Shuffle,
   Sparkles,
-  Star,
+  Volume2,
   XCircle,
 } from 'lucide-react';
 import { useApp } from '@/components/AppProvider';
@@ -34,15 +37,18 @@ import {
   playCorrectSound,
   playTapSound,
   playWrongSound,
+  speakCheer,
 } from '@/lib/audio';
 import { formatDigits } from '@/lib/digits';
 import {
   checkAnswer,
+  generateGameLevelSession,
   generateQuestion,
   generateSession,
   getLocalizedDisplay,
 } from '@/lib/math-engine';
-import { AGE_GROUPS, AGE_GROUP_LIST, TOPICS } from '@/lib/topics';
+import { TOTAL_GAME_LEVELS, isTreasureLevel } from '@/lib/rewards';
+import { AGE_GROUPS, GAME_WORLD_IDS, TOPICS } from '@/lib/topics';
 import { AgeGroupId, AnswerMode, DifficultyMode, Question, TopicId } from '@/lib/types';
 
 type Phase = 'setup' | 'playing' | 'summary';
@@ -211,6 +217,8 @@ function PracticeContent() {
   const [answerMode, setAnswerMode] = useState<AnswerMode>('mixed');
   const [questionCount, setQuestionCount] = useState<number>(20);
   const [isEndless, setIsEndless] = useState<boolean>(false);
+  const [activeGameLevel, setActiveGameLevel] = useState<number | null>(null);
+  const [selectedLetterIndices, setSelectedLetterIndices] = useState<number[]>([]);
   const recentKeysRef = useRef<string[]>([]);
   const [answeredCount, setAnsweredCount] = useState<number>(0);
 
@@ -243,6 +251,8 @@ function PracticeContent() {
   const [summaryData, setSummaryData] = useState({
     starsEarned: 0,
     xpEarned: 0,
+    coinsEarned: 0,
+    unlockedNextLevel: false,
     durationSec: 0,
   });
 
@@ -252,12 +262,42 @@ function PracticeContent() {
   const pickAnswerStyle = useCallback(
     (q: Question, mode: AnswerMode): 'choice' | 'input' => {
       if (q.inputKind === 'symbol') return 'choice';
+      if (q.inputKind === 'spelling' || q.topic === 'write_1_100') return 'input';
       if (mode === 'choice') return 'choice';
       if (mode === 'input') return 'input';
-      // Mixed mode: natural variety leaning toward interactive input for math & words
-      return Math.random() < 0.48 ? 'choice' : 'input';
+      return Math.random() < 0.44 ? 'choice' : 'input';
     },
     []
+  );
+
+  const startGameLevel = useCallback(
+    (topic: TopicId, gLevel: number) => {
+      const clamped = Math.max(1, Math.min(TOTAL_GAME_LEVELS, gLevel));
+      const list = generateGameLevelSession(topic, clamped);
+      recentKeysRef.current = list.map((q) => `${q.topic}:${q.display}`);
+      setSelectedTopic(topic);
+      setActiveGameLevel(clamped);
+      setIsEndless(false);
+      setAnsweredCount(0);
+      setIsReviewMode(false);
+      setReviewMistakeIds([]);
+      setQuestions(list);
+      setIndex(0);
+      setScore(0);
+      setStreak(0);
+      setWrongStreak(0);
+      setInputValue('');
+      setSelectedWordTokens([]);
+      setSelectedLetterIndices([]);
+      setUseFreeTextWords(false);
+      setShowHint(false);
+      setAnswered(false);
+      setStartTime(Date.now());
+      if (list[0]) setCurrentAnswerMode(pickAnswerStyle(list[0], 'mixed'));
+      setPhase('playing');
+      if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    [pickAnswerStyle]
   );
 
   const startSession = useCallback(
@@ -284,6 +324,7 @@ function PracticeContent() {
       });
 
       recentKeysRef.current = list.map((q) => `${q.topic}:${q.display}`);
+      setActiveGameLevel(null);
       setIsEndless(endless);
       setAnsweredCount(0);
       setIsReviewMode(false);
@@ -296,6 +337,7 @@ function PracticeContent() {
       setAdaptiveLevel(mode === 'fixed' ? fixedLevel : 2);
       setInputValue('');
       setSelectedWordTokens([]);
+      setSelectedLetterIndices([]);
       setUseFreeTextWords(false);
       setShowHint(false);
       setAnswered(false);
@@ -339,6 +381,7 @@ function PracticeContent() {
       return;
     }
 
+    const levelParam = searchParams.get('level');
     const ageParam = searchParams.get('age') as AgeGroupId | null;
     const topicParam = searchParams.get('topic') as TopicId | null;
     const modeParam = searchParams.get('mode') as DifficultyMode | null;
@@ -348,7 +391,7 @@ function PracticeContent() {
     const effAge: AgeGroupId =
       ageParam && AGE_GROUPS[ageParam] ? ageParam : savedAge;
     const effTopic: TopicId =
-      topicParam && TOPICS[topicParam] ? topicParam : 'mixed';
+      topicParam && TOPICS[topicParam] ? topicParam : 'write_1_100';
     const effMode: DifficultyMode =
       modeParam === 'progressive' || modeParam === 'adaptive' || modeParam === 'fixed'
         ? modeParam
@@ -364,19 +407,19 @@ function PracticeContent() {
     setDifficultyMode(effMode);
     setQuestionCount(effCount);
 
+    if (levelParam && Number(levelParam) >= 1) {
+      autoStartedRef.current = true;
+      startGameLevel(effTopic, Number(levelParam));
+      return;
+    }
+
     if (autostart) {
       autoStartedRef.current = true;
       startSession({ age: effAge, topic: effTopic, mode: effMode, count: effCount });
     }
-  }, [hydrated, searchParams, savedAge, progress.mistakes.length, startSession, startMistakeReview]);
+  }, [hydrated, searchParams, savedAge, progress.mistakes.length, startSession, startGameLevel, startMistakeReview]);
 
-  // Keep selectedTopic valid if user switches age group
-  const availableTopics = useMemo(() => AGE_GROUPS[selectedAge].topics, [selectedAge]);
-  useEffect(() => {
-    if (!availableTopics.includes(selectedTopic)) {
-      setSelectedTopic('mixed');
-    }
-  }, [availableTopics, selectedTopic]);
+  const availableTopics = GAME_WORLD_IDS;
 
   const firstName = getFirstName(progress.preferences.childName);
 
@@ -433,15 +476,20 @@ function PracticeContent() {
       score,
       total: totalDone,
       durationSec,
+      gameLevel: activeGameLevel ?? undefined,
     });
     setSummaryData({
       starsEarned: res.starsEarned,
       xpEarned: res.xpEarned,
+      coinsEarned: res.coinsEarned,
+      unlockedNextLevel: res.unlockedNextLevel,
       durationSec,
     });
     setCheerPhrase(
       lang === 'ar'
-        ? firstName
+        ? res.unlockedNextLevel && activeGameLevel
+          ? `🎉 برافو يا ${firstName || 'بطل'}! فتحت مستوى ${formatDigits(activeGameLevel + 1, digits)}!`
+          : firstName
           ? `🎉 أحسنت يا ${firstName}!`
           : '🎉 أحسنت يا بطل!'
         : firstName
@@ -453,11 +501,11 @@ function PracticeContent() {
     setPhase('summary');
     playCelebrateSound(sound);
     confetti({
-      particleCount: 100,
-      spread: 85,
+      particleCount: 110,
+      spread: 90,
       origin: { y: 0.6 },
     });
-  }, [isEndless, answeredCount, questions.length, startTime, recordSession, selectedAge, selectedTopic, score, sound, lang]);
+  }, [isEndless, answeredCount, questions.length, startTime, recordSession, selectedAge, selectedTopic, score, sound, lang, activeGameLevel, firstName, digits]);
 
   const handleNext = () => {
     playTapSound(sound);
@@ -506,8 +554,24 @@ function PracticeContent() {
     setIsCorrect(false);
     setInputValue('');
     setSelectedWordTokens([]);
+    setSelectedLetterIndices([]);
     setShowHint(false);
     setCurrentAnswerMode(pickAnswerStyle(nextQ, answerMode));
+  };
+
+  const toggleLetterTile = (tileIdx: number) => {
+    if (answered || !currentQuestion?.letterBank) return;
+    playTapSound(sound);
+    setSelectedLetterIndices((prev) => {
+      if (prev.includes(tileIdx)) {
+        const next = prev.filter((i) => i !== tileIdx);
+        setInputValue(next.map((i) => currentQuestion.letterBank![i]).join(''));
+        return next;
+      }
+      const next = [...prev, tileIdx];
+      setInputValue(next.map((i) => currentQuestion.letterBank![i]).join(''));
+      return next;
+    });
   };
 
   // Word bank helpers for mobile tapping
@@ -571,36 +635,12 @@ function PracticeContent() {
         )}
 
         <div className="math-card p-4 sm:p-6 space-y-5">
-          {/* Age Group */}
+          {/* Topic Selection (All 23 Game Worlds — No Age Gates!) */}
           <div>
             <label className="text-xs font-extrabold text-slate-500 uppercase">
-              {lang === 'ar' ? 'الفئة العمرية' : 'Age Group'}
+              {lang === 'ar' ? 'اختر عالم التمرين' : 'Choose Topic World'}
             </label>
-            <div className="mt-2 grid grid-cols-3 gap-2">
-              {AGE_GROUP_LIST.map((g) => (
-                <button
-                  key={g.id}
-                  type="button"
-                  onClick={() => setSelectedAge(g.id)}
-                  className={`rounded-2xl border-2 p-2.5 text-center transition active:scale-95 ${
-                    selectedAge === g.id
-                      ? 'border-brand-500 bg-brand-50 text-brand-800'
-                      : 'border-slate-100 bg-slate-50 text-slate-600'
-                  }`}
-                >
-                  <div className="text-xl">{g.badge}</div>
-                  <div className="text-xs font-extrabold mt-0.5">{g.ages[lang]}</div>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Topic Selection */}
-          <div>
-            <label className="text-xs font-extrabold text-slate-500 uppercase">
-              {lang === 'ar' ? 'نوع الأسئلة' : 'Topic'}
-            </label>
-            <div className="mt-2 grid grid-cols-2 sm:grid-cols-3 gap-2">
+            <div className="mt-2 grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-60 overflow-y-auto pe-1">
               {availableTopics.map((tid) => {
                 const t = TOPICS[tid];
                 const active = selectedTopic === tid;
@@ -807,28 +847,43 @@ function PracticeContent() {
             </p>
           </div>
 
-          <div className="grid grid-cols-3 gap-2.5">
-            <div className="rounded-2xl bg-mint-50 border border-mint-100 p-3">
-              <div className="text-2xl font-black text-mint-700">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <div className="rounded-2xl bg-mint-50 border border-mint-100 p-2.5">
+              <div className="text-xl font-black text-mint-700">
                 {formatDigits(score, digits)}/{formatDigits(totalDone, digits)}
               </div>
-              <div className="text-[11px] font-bold text-mint-600">
-                {lang === 'ar' ? 'الإجابات الصحيحة' : 'Score'}
+              <div className="text-[10px] font-bold text-mint-600">
+                {lang === 'ar' ? 'الإجابات' : 'Score'}
               </div>
             </div>
-            <div className="rounded-2xl bg-brand-50 border border-brand-100 p-3">
-              <div className="text-2xl font-black text-brand-700">
+            <div className="rounded-2xl bg-sunny-50 border border-sunny-200 p-2.5">
+              <div className="text-xl font-black text-amber-600 inline-flex items-center justify-center gap-0.5">
+                <Coins className="h-4 w-4 text-sunny-500" />+
+                {formatDigits(summaryData.coinsEarned, digits)}
+              </div>
+              <div className="text-[10px] font-bold text-amber-600">
+                {activeGameLevel && isTreasureLevel(activeGameLevel)
+                  ? lang === 'ar'
+                    ? 'كنز! 🎁'
+                    : 'Bonus! 🎁'
+                  : lang === 'ar'
+                  ? 'عملات'
+                  : 'Coins'}
+              </div>
+            </div>
+            <div className="rounded-2xl bg-brand-50 border border-brand-100 p-2.5">
+              <div className="text-xl font-black text-brand-700">
                 {formatDigits(accuracy, digits)}%
               </div>
-              <div className="text-[11px] font-bold text-brand-600">
+              <div className="text-[10px] font-bold text-brand-600">
                 {lang === 'ar' ? 'الدقة' : 'Accuracy'}
               </div>
             </div>
-            <div className="rounded-2xl bg-sunny-50 border border-sunny-100 p-3">
-              <div className="text-2xl font-black text-sunny-600">
+            <div className="rounded-2xl bg-berry-50 border border-berry-100 p-2.5">
+              <div className="text-xl font-black text-berry-600">
                 +{formatDigits(summaryData.xpEarned, digits)}
               </div>
-              <div className="text-[11px] font-bold text-sunny-600">XP</div>
+              <div className="text-[10px] font-bold text-berry-600">XP</div>
             </div>
           </div>
 
@@ -839,31 +894,58 @@ function PracticeContent() {
           </div>
 
           <div className="flex flex-col gap-2.5">
-            <button
-              type="button"
-              onClick={() => startSession()}
-              className="btn-primary w-full h-13 py-3.5 text-base"
-            >
-              <Shuffle className="h-5 w-5" />
-              <span>{lang === 'ar' ? 'أسئلة جديدة عشوائية' : 'Play Again (New Mix)'}</span>
-            </button>
+            {activeGameLevel && activeGameLevel < TOTAL_GAME_LEVELS && summaryData.starsEarned >= 1 ? (
+              <button
+                type="button"
+                onClick={() => startGameLevel(selectedTopic, activeGameLevel + 1)}
+                className="btn-mint w-full h-14 text-lg"
+              >
+                <Play className="h-5 w-5 fill-white" />
+                <span>
+                  {lang === 'ar'
+                    ? `المستوى التالي (${formatDigits(activeGameLevel + 1, digits)})!`
+                    : `Next Level (${activeGameLevel + 1})!`}
+                </span>
+              </button>
+            ) : activeGameLevel ? (
+              <button
+                type="button"
+                onClick={() => startGameLevel(selectedTopic, activeGameLevel)}
+                className="btn-primary w-full h-14 text-base"
+              >
+                <RotateCcw className="h-5 w-5" />
+                <span>
+                  {lang === 'ar'
+                    ? `إعادة المستوى ${formatDigits(activeGameLevel, digits)}`
+                    : `Replay Level ${activeGameLevel}`}
+                </span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => startSession()}
+                className="btn-primary w-full h-13 py-3.5 text-base"
+              >
+                <Shuffle className="h-5 w-5" />
+                <span>{lang === 'ar' ? 'أسئلة جديدة عشوائية' : 'Play Again (New Mix)'}</span>
+              </button>
+            )}
 
             <div className="grid grid-cols-2 gap-2.5">
               <Link
-                href={`/worksheet?age=${selectedAge}&topic=${selectedTopic}&count=${Math.min(50, Math.max(12, questionCount || 20))}`}
+                href={`/levels?topic=${selectedTopic}`}
+                className="btn-soft py-3 text-xs sm:text-sm"
+              >
+                <MapIcon className="h-4 w-4 text-brand-600" />
+                <span>{lang === 'ar' ? 'خريطة المستويات' : 'Level Map'}</span>
+              </Link>
+              <Link
+                href={`/worksheet?topic=${selectedTopic}&count=${Math.min(50, Math.max(12, questionCount || 20))}`}
                 className="btn-soft py-3 text-xs sm:text-sm"
               >
                 <FileDown className="h-4 w-4 text-tealpop-600" />
                 <span>{lang === 'ar' ? 'تصدير PDF' : 'Export PDF'}</span>
               </Link>
-              <button
-                type="button"
-                onClick={() => setPhase('setup')}
-                className="btn-soft py-3 text-xs sm:text-sm"
-              >
-                <RotateCcw className="h-4 w-4" />
-                <span>{lang === 'ar' ? 'تغيير الإعدادات' : 'Change Setup'}</span>
-              </button>
             </div>
           </div>
         </div>
@@ -950,7 +1032,11 @@ function PracticeContent() {
               </span>
             )}
             <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-extrabold text-slate-600">
-              {lang === 'ar'
+              {activeGameLevel
+                ? lang === 'ar'
+                  ? `مستوى ${formatDigits(activeGameLevel, digits)}/${formatDigits(TOTAL_GAME_LEVELS, digits)}`
+                  : `Lv ${activeGameLevel}/50`
+                : lang === 'ar'
                 ? `م${formatDigits(currentQuestion.level, digits)}`
                 : `Lv${currentQuestion.level}`}
             </span>
@@ -986,8 +1072,18 @@ function PracticeContent() {
         {/* Compact Visual Emoji Helper & Clock Face for young kids */}
         <VisualAid question={currentQuestion} digits={digits} />
 
-        {/* Compact Toolbar: Hint, Scratchpad & Keyboard Toggle */}
+        {/* Compact Toolbar: Listen 🔊, Hint, Scratchpad & Keyboard Toggle */}
         <div className="mt-2 flex items-center justify-center gap-1.5 flex-wrap">
+          {currentQuestion.speakText && (
+            <button
+              type="button"
+              onClick={() => speakCheer(currentQuestion.speakText!, currentQuestion.speakLang || 'en', true)}
+              className="inline-flex items-center gap-1 rounded-full bg-coral-50 border border-coral-200 px-3 py-1 text-[11px] font-extrabold text-coral-600 active:scale-95"
+            >
+              <Volume2 className="h-3.5 w-3.5" />
+              {lang === 'ar' ? 'اسمع النطق' : 'Listen'}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {
@@ -1075,6 +1171,117 @@ function PracticeContent() {
               ))}
             </div>
           )}
+
+          {/* ENGLISH LETTER-BY-LETTER SPELLING TILES */}
+          {currentAnswerMode === 'input' &&
+            currentQuestion.inputKind === 'spelling' &&
+            currentQuestion.letterBank && (
+              <div className="math-card p-3 space-y-2.5" dir="ltr">
+                <div className="min-h-[48px] rounded-2xl border-2 border-brand-300 bg-brand-50/50 px-3 py-2 flex items-center justify-center gap-2">
+                  {useFreeTextWords ? (
+                    <input
+                      type="text"
+                      value={inputValue}
+                      onChange={(e) => setInputValue(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && inputValue.trim()) submitAnswer(inputValue, false);
+                      }}
+                      placeholder="Type spelling..."
+                      className="w-full bg-transparent text-center text-xl font-black text-brand-800 outline-none tracking-widest uppercase placeholder:text-brand-300"
+                    />
+                  ) : inputValue ? (
+                    <span className="text-2xl font-black text-brand-800 tracking-[0.2em] uppercase">
+                      {inputValue}
+                    </span>
+                  ) : (
+                    <span className="text-xs font-bold text-slate-400">
+                      {lang === 'ar'
+                        ? 'اضغط على الحروف بالترتيب لتكوين الكلمة 👇'
+                        : 'Tap letters in order to spell the number 👇'}
+                    </span>
+                  )}
+                </div>
+
+                {!useFreeTextWords && (
+                  <div className="flex flex-wrap justify-center gap-1.5">
+                    {currentQuestion.letterBank.map((ch, idx) => {
+                      const used = selectedLetterIndices.includes(idx);
+                      return (
+                        <button
+                          key={`${ch}-${idx}`}
+                          type="button"
+                          onClick={() => toggleLetterTile(idx)}
+                          className={`h-11 min-w-[42px] px-2 rounded-xl border-2 border-b-4 text-lg font-black transition active:translate-y-0.5 active:border-b-2 ${
+                            used
+                              ? 'bg-brand-600 border-brand-800 text-white'
+                              : 'bg-white border-slate-200 border-b-slate-300 text-slate-800 hover:border-brand-300'
+                          }`}
+                        >
+                          {ch}
+                        </button>
+                      );
+                    })}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedLetterIndices((prev) => {
+                          const next = prev.slice(0, -1);
+                          setInputValue(next.map((i) => currentQuestion.letterBank![i]).join(''));
+                          return next;
+                        });
+                      }}
+                      aria-label="Backspace"
+                      className="h-11 px-3 rounded-xl border-2 border-b-4 bg-coral-50 border-coral-200 text-coral-600 flex items-center justify-center active:translate-y-0.5"
+                    >
+                      <Delete className="h-4 w-4" />
+                    </button>
+                  </div>
+                )}
+
+                <div className="flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setUseFreeTextWords((v) => !v);
+                      setSelectedLetterIndices([]);
+                      setInputValue('');
+                    }}
+                    className="text-[11px] font-extrabold text-brand-600 hover:underline inline-flex items-center gap-1"
+                  >
+                    <Keyboard className="h-3 w-3" />
+                    {useFreeTextWords
+                      ? lang === 'ar'
+                        ? 'أزرار الحروف'
+                        : 'Letter tiles'
+                      : lang === 'ar'
+                      ? 'اكتب بالكيبورد'
+                      : 'Use keyboard'}
+                  </button>
+                  {inputValue && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedLetterIndices([]);
+                        setInputValue('');
+                      }}
+                      className="text-[11px] font-extrabold text-coral-600"
+                    >
+                      {lang === 'ar' ? 'مسح' : 'Clear'}
+                    </button>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  disabled={!inputValue.trim()}
+                  onClick={() => submitAnswer(inputValue, false)}
+                  className="btn-mint w-full h-12 text-base"
+                >
+                  <Check className="h-5 w-5 stroke-[3]" />
+                  <span>{lang === 'ar' ? 'تحقق من الإجابة' : 'Check Answer'}</span>
+                </button>
+              </div>
+            )}
 
           {/* WORD WRITING (Compact Mobile Word-Builder Chips + Free Type Toggle) */}
           {currentAnswerMode === 'input' && currentQuestion.inputKind === 'words' && (
@@ -1173,6 +1380,7 @@ function PracticeContent() {
           {/* NUMERIC / FRACTION / DECIMAL INPUT */}
           {currentAnswerMode === 'input' &&
             currentQuestion.inputKind !== 'words' &&
+            currentQuestion.inputKind !== 'spelling' &&
             currentQuestion.inputKind !== 'symbol' && (
               <div className="space-y-2">
                 <div className="rounded-2xl border-2 border-brand-300 bg-white px-3 py-2 text-center shadow-sm">

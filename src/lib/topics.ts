@@ -3,11 +3,11 @@ import { AgeGroupId, AgeGroupMeta, TopicId, TopicMeta } from './types';
 export const TOPICS: Record<TopicId, TopicMeta> = {
   mixed: {
     id: 'mixed',
-    name: { ar: 'تحدي عشوائي شامل', en: 'Random Mix Challenge' },
+    name: { ar: 'مغامرة عشوائية شاملة', en: 'Random Mix Adventure' },
     shortName: { ar: 'عشوائي', en: 'Mixed' },
     description: {
-      ar: 'خليط ذكي من العد والجمع والطرح والساعة وكتابة الحروف والأرقام',
-      en: 'Smart mix of counting, arithmetic, clock, words & digits',
+      ar: 'خليط ممتع من كل الألعاب والمستويات بدون ملل',
+      en: 'Fun rotating mix of worlds & levels',
     },
     icon: 'Shuffle',
     color: 'from-brand-500 to-berry-500',
@@ -15,6 +15,36 @@ export const TOPICS: Record<TopicId, TopicMeta> = {
     border: 'border-brand-200',
     textColor: 'text-brand-700',
     ageGroups: ['explorers', 'champions', 'masters'],
+  },
+  write_1_100: {
+    id: 'write_1_100',
+    name: { ar: 'كتابة الأرقام 1–100', en: 'Write Numbers 1–100' },
+    shortName: { ar: '1–100', en: '1–100' },
+    description: {
+      ar: 'اتعلم واكتب الأرقام من 1 حتى 100 بالتدريج',
+      en: 'Learn & write every number from 1 to 100',
+    },
+    icon: 'Hash',
+    color: 'from-skyfun-500 to-brand-600',
+    softBg: 'bg-skyfun-50',
+    border: 'border-skyfun-200',
+    textColor: 'text-skyfun-600',
+    ageGroups: ['explorers', 'champions'],
+  },
+  english_words: {
+    id: 'english_words',
+    name: { ar: 'الأرقام بالإنجليزية (1–100)', en: 'English Words (1–100)' },
+    shortName: { ar: 'EN Words', en: 'EN Words' },
+    description: {
+      ar: 'تهجئة وكتابة one إلى one hundred مع النطق 🔊',
+      en: 'Spell & write one to one hundred with audio 🔊',
+    },
+    icon: 'Languages',
+    color: 'from-coral-500 to-berry-500',
+    softBg: 'bg-coral-50',
+    border: 'border-coral-200',
+    textColor: 'text-coral-600',
+    ageGroups: ['explorers', 'champions'],
   },
   count_objects: {
     id: 'count_objects',
@@ -424,4 +454,31 @@ export const AGE_GROUP_LIST: AgeGroupMeta[] = [
   AGE_GROUPS.explorers,
   AGE_GROUPS.champions,
   AGE_GROUPS.masters,
+];
+
+/** Unified game worlds ordered smoothly from beginner foundations to mastery (no age gates!) */
+export const GAME_WORLD_IDS: TopicId[] = [
+  'write_1_100',
+  'english_words',
+  'count_objects',
+  'addition',
+  'subtraction',
+  'number_to_words',
+  'words_to_number',
+  'odd_even',
+  'clock_time',
+  'compare',
+  'sequence',
+  'place_value',
+  'multiplication',
+  'division',
+  'fractions',
+  'word_problems',
+  'decimals',
+  'integers',
+  'order_of_ops',
+  'percentages',
+  'powers_roots',
+  'algebra',
+  'mixed',
 ];

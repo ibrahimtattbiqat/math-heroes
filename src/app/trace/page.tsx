@@ -2,17 +2,21 @@
 
 import { useEffect, useRef, useState } from 'react';
 import confetti from 'canvas-confetti';
-import { CheckCircle2, ChevronLeft, ChevronRight, Eraser, Trash2 } from 'lucide-react';
+import { CheckCircle2, ChevronLeft, ChevronRight, Eraser, Trash2, Volume2 } from 'lucide-react';
 import { useApp } from '@/components/AppProvider';
-import { playCorrectSound, playTapSound } from '@/lib/audio';
+import { playCorrectSound, playTapSound, speakCheer } from '@/lib/audio';
 import { formatDigits } from '@/lib/digits';
 import { numberToArabicWords, numberToEnglishWords } from '@/lib/number-words';
 
-type TraceMode = 'digits' | 'symbols' | 'words';
+type TraceMode = 'digits' | 'en_words' | 'ar_words' | 'symbols';
 
-const TRACE_DIGITS = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
+const TRACE_DIGITS = Array.from({ length: 100 }, (_, i) => String(i + 1));
 const TRACE_SYMBOLS = ['+', '−', '×', '÷', '=', '<', '>'];
-const TRACE_WORDS_NUMS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+const TRACE_WORDS_NUMS = [
+  1, 2, 3, 4, 5, 6, 7, 8, 9, 10,
+  11, 12, 13, 14, 15, 16, 17, 18, 19, 20,
+  30, 40, 50, 60, 70, 80, 90, 100,
+];
 const BRUSH_COLORS = ['#4F46E5', '#E11D48', '#059669', '#D97706', '#0EA5E9', '#1E293B'];
 
 export default function TracePage() {
@@ -32,12 +36,27 @@ export default function TracePage() {
     mode === 'digits'
       ? TRACE_DIGITS.map((d) => ({
           display: formatDigits(d, digits),
-          labelAr: numberToArabicWords(Number(d)),
-          labelEn: numberToEnglishWords(Number(d)),
+          speak: numberToEnglishWords(Number(d)),
+          labelAr: `${formatDigits(d, digits)} = ${numberToArabicWords(Number(d))} (${numberToEnglishWords(Number(d))})`,
+          labelEn: `${d} = ${numberToEnglishWords(Number(d))}`,
         }))
-      : mode === 'symbols'
-      ? TRACE_SYMBOLS.map((s) => ({
+      : mode === 'en_words'
+      ? TRACE_WORDS_NUMS.map((n) => ({
+          display: numberToEnglishWords(n),
+          speak: numberToEnglishWords(n),
+          labelAr: `${formatDigits(n, digits)} = ${numberToEnglishWords(n)} (${numberToArabicWords(n)})`,
+          labelEn: `${n} = ${numberToEnglishWords(n)}`,
+        }))
+      : mode === 'ar_words'
+      ? TRACE_WORDS_NUMS.map((n) => ({
+          display: numberToArabicWords(n),
+          speak: numberToEnglishWords(n),
+          labelAr: `${formatDigits(n, digits)} = ${numberToArabicWords(n)}`,
+          labelEn: `${n} = ${numberToArabicWords(n)}`,
+        }))
+      : TRACE_SYMBOLS.map((s) => ({
           display: s,
+          speak: '',
           labelAr:
             s === '+'
               ? 'علامة الجمع (زائد)'
@@ -66,11 +85,6 @@ export default function TracePage() {
               : s === '<'
               ? 'Less than'
               : 'Greater than',
-        }))
-      : TRACE_WORDS_NUMS.map((n) => ({
-          display: lang === 'ar' ? numberToArabicWords(n) : numberToEnglishWords(n),
-          labelAr: `${formatDigits(n, digits)} = ${numberToArabicWords(n)}`,
-          labelEn: `${n} = ${numberToEnglishWords(n)}`,
         }));
 
   const safeIdx = Math.min(itemIndex, items.length - 1);
@@ -171,12 +185,13 @@ export default function TracePage() {
       </div>
 
       {/* Mode Switcher */}
-      <div className="grid grid-cols-3 gap-2 rounded-2xl bg-white p-1.5 shadow-sm border border-slate-100">
+      <div className="grid grid-cols-4 gap-1.5 rounded-2xl bg-white p-1.5 shadow-sm border border-slate-100">
         {(
           [
-            { id: 'digits', ar: 'الأرقام', en: 'Digits' },
-            { id: 'words', ar: 'بالحروف', en: 'Words' },
-            { id: 'symbols', ar: 'العلامات', en: 'Symbols' },
+            { id: 'digits', ar: '1–100', en: '1–100' },
+            { id: 'en_words', ar: 'English', en: 'English' },
+            { id: 'ar_words', ar: 'عربي', en: 'Arabic' },
+            { id: 'symbols', ar: '+ − ×', en: '+ − ×' },
           ] as const
         ).map((m) => (
           <button
@@ -230,10 +245,20 @@ export default function TracePage() {
             {lang === 'ar' ? <ChevronRight className="h-5 w-5" /> : <ChevronLeft className="h-5 w-5" />}
           </button>
 
-          <div className="text-center">
-            <div className="text-base font-black text-brand-700">
+          <div className="text-center flex flex-col items-center gap-1">
+            <div className="text-sm sm:text-base font-black text-brand-700">
               {lang === 'ar' ? current.labelAr : current.labelEn}
             </div>
+            {current.speak && (
+              <button
+                type="button"
+                onClick={() => speakCheer(current.speak, 'en', true)}
+                className="inline-flex items-center gap-1 rounded-full bg-coral-50 border border-coral-200 px-3 py-0.5 text-[11px] font-extrabold text-coral-600 active:scale-95"
+              >
+                <Volume2 className="h-3 w-3" />
+                {lang === 'ar' ? 'اسمع النطق' : 'Listen'}
+              </button>
+            )}
           </div>
 
           <button
@@ -258,10 +283,15 @@ export default function TracePage() {
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-4">
             <span
               className={`font-black text-slate-300/75 text-center leading-none ${
-                mode === 'words' ? 'text-6xl sm:text-7xl' : 'text-[150px] sm:text-[180px]'
+                mode === 'en_words' || mode === 'ar_words'
+                  ? 'text-5xl sm:text-6xl'
+                  : 'text-[120px] sm:text-[155px]'
               }`}
               style={{
-                WebkitTextStroke: mode === 'words' ? '2px rgba(99,102,241,0.22)' : '3px rgba(99,102,241,0.22)',
+                WebkitTextStroke:
+                  mode === 'en_words' || mode === 'ar_words'
+                    ? '2px rgba(99,102,241,0.22)'
+                    : '3px rgba(99,102,241,0.22)',
               }}
             >
               {current.display}

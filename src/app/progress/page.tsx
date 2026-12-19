@@ -5,6 +5,7 @@ import Link from 'next/link';
 import {
   Award,
   CheckCircle2,
+  Coins,
   Flame,
   Play,
   RotateCcw,
@@ -15,9 +16,11 @@ import {
 } from 'lucide-react';
 import { useApp } from '@/components/AppProvider';
 import { TopicIcon } from '@/components/TopicIcon';
+import { playCelebrateSound, playTapSound } from '@/lib/audio';
 import { BADGES } from '@/lib/badges';
 import { formatDigits } from '@/lib/digits';
 import { getLocalizedDisplay } from '@/lib/math-engine';
+import { HERO_AVATARS, getAvatarById } from '@/lib/rewards';
 import { getLevelFromXp } from '@/lib/storage';
 import { TOPICS } from '@/lib/topics';
 import { TopicId } from '@/lib/types';
@@ -26,12 +29,16 @@ export default function ProgressPage() {
   const {
     lang,
     digits,
+    sound,
     progress,
     updatePreferences,
+    unlockAvatar,
+    selectAvatar,
     resolveMistake,
     clearMistakes,
     resetAllProgress,
   } = useApp();
+  const activeAvatar = getAvatarById(progress.preferences.activeAvatar);
 
   const [confirmReset, setConfirmReset] = useState(false);
   const levelInfo = getLevelFromXp(progress.xp);
@@ -76,8 +83,8 @@ export default function ProgressPage() {
       <section className="rounded-[28px] bg-gradient-to-br from-brand-600 to-berry-600 p-5 text-white shadow-card">
         <div className="flex items-center justify-between gap-4">
           <div className="flex items-center gap-3.5">
-            <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-white/20 text-3xl font-black backdrop-blur-sm border border-white/20">
-              {formatDigits(levelInfo.level, digits)}
+            <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-white/20 text-4xl font-black backdrop-blur-sm border border-white/20">
+              {activeAvatar.emoji}
             </div>
             <div>
               <div className="text-xs font-bold text-white/80">
@@ -118,6 +125,15 @@ export default function ProgressPage() {
           </div>
           <div className="rounded-2xl bg-white/15 p-2.5">
             <div className="text-lg font-black inline-flex items-center gap-1 justify-center">
+              <Coins className="h-4 w-4 text-sunny-300" />
+              {formatDigits(progress.coins, digits)}
+            </div>
+            <div className="text-[11px] font-bold text-white/80">
+              {lang === 'ar' ? 'العملات' : 'Coins'}
+            </div>
+          </div>
+          <div className="rounded-2xl bg-white/15 p-2.5">
+            <div className="text-lg font-black inline-flex items-center gap-1 justify-center">
               <Flame className="h-4 w-4 text-sunny-300 fill-sunny-300" />
               {formatDigits(progress.streakDays, digits)}
             </div>
@@ -126,19 +142,80 @@ export default function ProgressPage() {
             </div>
           </div>
           <div className="rounded-2xl bg-white/15 p-2.5">
-            <div className="text-lg font-black">
-              {formatDigits(progress.totalCorrect, digits)}
-            </div>
-            <div className="text-[11px] font-bold text-white/80">
-              {lang === 'ar' ? 'إجابة صحيحة' : 'Solved'}
-            </div>
-          </div>
-          <div className="rounded-2xl bg-white/15 p-2.5">
             <div className="text-lg font-black">{formatDigits(overallAcc, digits)}%</div>
             <div className="text-[11px] font-bold text-white/80">
               {lang === 'ar' ? 'نسبة الدقة' : 'Accuracy'}
             </div>
           </div>
+        </div>
+      </section>
+
+      {/* Hero Avatars & Rewards Shop */}
+      <section className="math-card p-4 sm:p-5 space-y-3">
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="text-base font-black text-slate-900">
+              {lang === 'ar' ? '🎁 متجر الشخصيات والمكافآت' : '🎁 Hero Avatar Rewards Shop'}
+            </h2>
+            <p className="text-[11px] font-semibold text-slate-500">
+              {lang === 'ar'
+                ? 'استخدم العملات الذهبية لفتح شخصيتك المفضلة!'
+                : 'Spend golden coins to unlock your favorite hero!'}
+            </p>
+          </div>
+          <span className="inline-flex items-center gap-1 rounded-full bg-sunny-100 border border-sunny-300 px-3 py-1 text-xs font-black text-amber-700">
+            <Coins className="h-3.5 w-3.5 text-sunny-600" />
+            {formatDigits(progress.coins, digits)}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2.5">
+          {HERO_AVATARS.map((av) => {
+            const unlocked = progress.unlockedAvatars.includes(av.id);
+            const active = progress.preferences.activeAvatar === av.id;
+            const affordable = progress.coins >= av.cost;
+            return (
+              <button
+                key={av.id}
+                type="button"
+                onClick={() => {
+                  if (unlocked) {
+                    playTapSound(sound);
+                    selectAvatar(av.id);
+                  } else if (affordable) {
+                    const ok = unlockAvatar(av.id, av.cost);
+                    if (ok) playCelebrateSound(sound);
+                  }
+                }}
+                disabled={!unlocked && !affordable}
+                className={`rounded-2xl border-2 border-b-4 p-2.5 text-center transition active:scale-95 disabled:opacity-55 ${
+                  active
+                    ? 'border-brand-500 bg-brand-50 ring-2 ring-brand-200'
+                    : unlocked
+                    ? 'border-mint-200 bg-mint-50/40'
+                    : affordable
+                    ? 'border-sunny-300 bg-sunny-50'
+                    : 'border-slate-100 bg-slate-50'
+                }`}
+              >
+                <div className="text-3xl leading-none">{av.emoji}</div>
+                <div className="mt-1.5 text-[10px] font-black text-slate-800 truncate">
+                  {av.name[lang]}
+                </div>
+                <div className="mt-1 text-[10px] font-extrabold">
+                  {active ? (
+                    <span className="text-brand-700">{lang === 'ar' ? '✓ مُفعّلة' : '✓ Equipped'}</span>
+                  ) : unlocked ? (
+                    <span className="text-mint-700">{lang === 'ar' ? 'اختيار' : 'Equip'}</span>
+                  ) : (
+                    <span className="text-amber-600 inline-flex items-center gap-0.5">
+                      🪙 {formatDigits(av.cost, digits)}
+                    </span>
+                  )}
+                </div>
+              </button>
+            );
+          })}
         </div>
       </section>
 

@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
+  Coins,
   FileDown,
   Flame,
   Home,
@@ -104,15 +105,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </span>
             )}
 
-            {/* Streak & Stars Pill */}
-            <div className="flex items-center gap-2 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-extrabold">
-              <span className="inline-flex items-center gap-0.5 text-coral-600">
+            {/* Streak, Stars & Coins Pill */}
+            <div className="flex items-center gap-1.5 sm:gap-2 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-extrabold">
+              <span className="hidden sm:inline-flex items-center gap-0.5 text-coral-600">
                 <Flame className="h-3.5 w-3.5 fill-coral-500 text-coral-500" />
                 {formatDigits(progress.streakDays, digits)}
               </span>
               <span className="inline-flex items-center gap-0.5 text-sunny-600">
                 <Star className="h-3.5 w-3.5 fill-sunny-400 text-sunny-500" />
                 {formatDigits(progress.stars, digits)}
+              </span>
+              <span className="inline-flex items-center gap-0.5 text-amber-600">
+                <Coins className="h-3.5 w-3.5 text-sunny-500" />
+                {formatDigits(progress.coins, digits)}
               </span>
             </div>
 

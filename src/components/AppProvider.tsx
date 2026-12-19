@@ -46,7 +46,17 @@ interface AppContextValue {
     score: number;
     total: number;
     durationSec: number;
-  }) => { starsEarned: number; xpEarned: number; newlyUnlocked: string[] };
+    gameLevel?: number;
+  }) => {
+    starsEarned: number;
+    xpEarned: number;
+    coinsEarned: number;
+    unlockedNextLevel: boolean;
+    newlyUnlocked: string[];
+  };
+  unlockAvatar: (avatarId: string, cost: number) => boolean;
+  selectAvatar: (avatarId: string) => void;
+  unlockAllLevelsUpTo: (topic: TopicId, level: number) => void;
   resolveMistake: (mistakeId: string) => void;
   clearMistakes: () => void;
   incrementTraced: () => void;
@@ -194,13 +204,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       score: number;
       total: number;
       durationSec: number;
+      gameLevel?: number;
     }) => {
-      let result = { starsEarned: 0, xpEarned: 0, newlyUnlocked: [] as string[] };
+      let result = {
+        starsEarned: 0,
+        xpEarned: 0,
+        coinsEarned: 0,
+        unlockedNextLevel: false,
+        newlyUnlocked: [] as string[],
+      };
       setProgress((prev) => {
         const res = applySessionComplete(prev, info);
         result = {
           starsEarned: res.starsEarned,
           xpEarned: res.xpEarned,
+          coinsEarned: res.coinsEarned,
+          unlockedNextLevel: res.unlockedNextLevel,
           newlyUnlocked: res.newlyUnlocked,
         };
         saveProgress(res.next);
@@ -212,6 +231,58 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       return result;
     },
     [showUnlocked]
+  );
+
+  const unlockAvatar = useCallback((avatarId: string, cost: number): boolean => {
+    let bought = false;
+    setProgress((prev) => {
+      if (prev.unlockedAvatars.includes(avatarId)) {
+        bought = true;
+        const next = {
+          ...prev,
+          preferences: { ...prev.preferences, activeAvatar: avatarId },
+        };
+        saveProgress(next);
+        return next;
+      }
+      if (prev.coins < cost) return prev;
+      bought = true;
+      const next = {
+        ...prev,
+        coins: prev.coins - cost,
+        unlockedAvatars: [...prev.unlockedAvatars, avatarId],
+        preferences: { ...prev.preferences, activeAvatar: avatarId },
+      };
+      saveProgress(next);
+      return next;
+    });
+    return bought;
+  }, []);
+
+  const selectAvatar = useCallback(
+    (avatarId: string) => {
+      updatePreferences({ activeAvatar: avatarId });
+    },
+    [updatePreferences]
+  );
+
+  const unlockAllLevelsUpTo = useCallback(
+    (topic: TopicId, level: number) => {
+      updateProgress((prev) => {
+        const cur = prev.topicLevels[topic] ?? { highestUnlocked: 1, stars: {} };
+        return {
+          ...prev,
+          topicLevels: {
+            ...prev.topicLevels,
+            [topic]: {
+              ...cur,
+              highestUnlocked: Math.max(cur.highestUnlocked, Math.min(50, level)),
+            },
+          },
+        };
+      });
+    },
+    [updateProgress]
   );
 
   const resolveMistake = useCallback(
@@ -293,6 +364,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     updatePreferences,
     recordAnswer,
     recordSession,
+    unlockAvatar,
+    selectAvatar,
+    unlockAllLevelsUpTo,
     resolveMistake,
     clearMistakes,
     incrementTraced,

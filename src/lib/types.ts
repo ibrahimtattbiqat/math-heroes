@@ -6,19 +6,21 @@ export type AnswerMode = 'mixed' | 'choice' | 'input';
 
 export type TopicId =
   | 'mixed'
+  | 'write_1_100'
+  | 'english_words'
   | 'count_objects'
-  | 'odd_even'
-  | 'clock_time'
+  | 'addition'
+  | 'subtraction'
   | 'number_to_words'
   | 'words_to_number'
   | 'write_digit'
-  | 'addition'
-  | 'subtraction'
-  | 'multiplication'
-  | 'division'
+  | 'odd_even'
+  | 'clock_time'
   | 'compare'
   | 'sequence'
   | 'place_value'
+  | 'multiplication'
+  | 'division'
   | 'fractions'
   | 'decimals'
   | 'integers'
@@ -45,13 +47,20 @@ export interface VisualGroup {
   secondEmoji?: string;
 }
 
-export type InputKind = 'number' | 'words' | 'symbol' | 'fraction' | 'choice';
+export type InputKind = 'number' | 'words' | 'symbol' | 'fraction' | 'choice' | 'spelling';
 
 export interface Question {
   id: string;
   topic: Exclude<TopicId, 'mixed'>;
   ageGroup: AgeGroupId;
   level: 1 | 2 | 3 | 4 | 5;
+  /** Game level number (1..50) when played inside a 50-level world */
+  gameLevel?: number;
+  /** Optional text to speak out loud with Listen button (e.g. English number word) */
+  speakText?: string;
+  speakLang?: 'en' | 'ar';
+  /** Letters bank for interactive spelling mode (e.g. S E V E N) */
+  letterBank?: string[];
   prompt: BilingualText;
   /** Large focal math expression or number/word displayed prominently */
   display: string;
@@ -145,6 +154,11 @@ export interface BadgeDef {
   condition: (progress: UserProgress) => boolean;
 }
 
+export interface TopicLevelProgress {
+  highestUnlocked: number; // 1..50
+  stars: Record<number, number>; // levelNum -> best stars 1..3
+}
+
 export interface UserPreferences {
   lang: Lang;
   digits: DigitStyle;
@@ -152,11 +166,13 @@ export interface UserPreferences {
   childName: string;
   ageGroup: AgeGroupId;
   useCustomKeypad: boolean;
+  activeAvatar: string;
 }
 
 export interface UserProgress {
   xp: number;
   stars: number;
+  coins: number;
   streakDays: number;
   lastActiveDate: string | null; // YYYY-MM-DD
   todaySolved: number;
@@ -165,6 +181,8 @@ export interface UserProgress {
   totalCorrect: number;
   bestAnswerStreak: number;
   topicStats: Partial<Record<TopicId, TopicStats>>;
+  topicLevels: Partial<Record<TopicId, TopicLevelProgress>>;
+  unlockedAvatars: string[];
   mistakes: MistakeItem[];
   sessions: SessionRecord[];
   unlockedBadges: string[];

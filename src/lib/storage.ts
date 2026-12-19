@@ -35,11 +35,13 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
   childName: 'أحمد إبراهيم',
   ageGroup: 'explorers',
   useCustomKeypad: true,
+  activeAvatar: 'hero_star',
 };
 
 export const DEFAULT_PROGRESS: UserProgress = {
   xp: 0,
   stars: 0,
+  coins: 0,
   streakDays: 0,
   lastActiveDate: null,
   todaySolved: 0,
@@ -48,6 +50,8 @@ export const DEFAULT_PROGRESS: UserProgress = {
   totalCorrect: 0,
   bestAnswerStreak: 0,
   topicStats: {},
+  topicLevels: {},
+  unlockedAvatars: ['hero_star'],
   mistakes: [],
   sessions: [],
   unlockedBadges: [],
@@ -79,7 +83,13 @@ export function loadProgress(): UserProgress {
       ...parsed,
       streakDays,
       todaySolved,
+      coins: parsed.coins ?? (parsed.stars ?? 0) * 10,
       topicStats: parsed.topicStats ?? {},
+      topicLevels: parsed.topicLevels ?? {},
+      unlockedAvatars:
+        Array.isArray(parsed.unlockedAvatars) && parsed.unlockedAvatars.length > 0
+          ? parsed.unlockedAvatars
+          : ['hero_star'],
       mistakes: Array.isArray(parsed.mistakes) ? parsed.mistakes.slice(0, 60) : [],
       sessions: Array.isArray(parsed.sessions) ? parsed.sessions.slice(0, 40) : [],
       unlockedBadges: Array.isArray(parsed.unlockedBadges) ? parsed.unlockedBadges : [],
@@ -162,9 +172,11 @@ export function applyAnswerToProgress(
   }
 
   const xpGain = isCorrect ? 8 + question.level * 2 : 2;
+  const coinGain = isCorrect ? 4 + (currentStreak >= 3 ? 3 : 0) : 0;
   const nextBase: UserProgress = {
     ...prev,
     xp: prev.xp + xpGain,
+    coins: prev.coins + coinGain,
     streakDays,
     lastActiveDate: today,
     todaySolved: (isFirstToday ? 0 : prev.todaySolved) + 1,
@@ -196,11 +208,48 @@ export function applySessionComplete(
     score: number;
     total: number;
     durationSec: number;
+    gameLevel?: number;
   }
-): { next: UserProgress; starsEarned: number; xpEarned: number; newlyUnlocked: string[] } {
+): {
+  next: UserProgress;
+  starsEarned: number;
+  xpEarned: number;
+  coinsEarned: number;
+  unlockedNextLevel: boolean;
+  newlyUnlocked: string[];
+} {
   const ratio = info.total > 0 ? info.score / info.total : 0;
-  const starsEarned = ratio >= 0.9 ? 3 : ratio >= 0.7 ? 2 : ratio >= 0.4 ? 1 : 0;
-  const xpEarned = starsEarned * 15 + info.score * 5;
+  const starsEarned = ratio >= 0.85 ? 3 : ratio >= 0.6 ? 2 : ratio >= 0.4 ? 1 : 0;
+  const isTreasure = info.gameLevel ? info.gameLevel % 5 === 0 : false;
+  const xpEarned = starsEarned * 15 + info.score * 6 + (isTreasure && starsEarned > 0 ? 30 : 0);
+  const coinsEarned =
+    starsEarned * 10 + (starsEarned === 3 ? 15 : 0) + (isTreasure && starsEarned > 0 ? 40 : 0);
+
+  let topicLevels = { ...prev.topicLevels };
+  let unlockedNextLevel = false;
+  let newStarsDelta = starsEarned;
+
+  if (info.gameLevel && info.gameLevel >= 1) {
+    const cur = topicLevels[info.topic] ?? { highestUnlocked: 1, stars: {} };
+    const prevBest = cur.stars[info.gameLevel] ?? 0;
+    const best = Math.max(prevBest, starsEarned);
+    newStarsDelta = Math.max(0, best - prevBest);
+    const nextUnlocked =
+      starsEarned >= 1
+        ? Math.min(50, Math.max(cur.highestUnlocked, info.gameLevel + 1))
+        : cur.highestUnlocked;
+    unlockedNextLevel = nextUnlocked > cur.highestUnlocked;
+    topicLevels = {
+      ...topicLevels,
+      [info.topic]: {
+        highestUnlocked: nextUnlocked,
+        stars: {
+          ...cur.stars,
+          ...(best > 0 ? { [info.gameLevel]: best } : {}),
+        },
+      },
+    };
+  }
 
   const record: SessionRecord = {
     id: `${Date.now()}`,
@@ -216,8 +265,10 @@ export function applySessionComplete(
 
   const nextBase: UserProgress = {
     ...prev,
-    stars: prev.stars + starsEarned,
+    stars: prev.stars + (info.gameLevel ? newStarsDelta : starsEarned),
+    coins: prev.coins + coinsEarned,
     xp: prev.xp + xpEarned,
+    topicLevels,
     sessions: [record, ...prev.sessions].slice(0, 30),
   };
 
@@ -229,6 +280,8 @@ export function applySessionComplete(
     },
     starsEarned,
     xpEarned,
+    coinsEarned,
+    unlockedNextLevel,
     newlyUnlocked,
   };
 }

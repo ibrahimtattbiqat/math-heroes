@@ -11,6 +11,7 @@ import {
   numberToEnglishWords,
 } from './number-words';
 import { AGE_GROUPS } from './topics';
+import { getQuestionsPerGameLevel, mapGameLevelToDifficulty } from './rewards';
 import { AgeGroupId, BilingualText, DifficultyMode, DigitStyle, Lang, Question, TopicId } from './types';
 
 type Level = 1 | 2 | 3 | 4 | 5;
@@ -2498,10 +2499,372 @@ function genWordProblems(ageGroup: AgeGroupId, level: Level): Question {
   };
 }
 
+function getRange100(gameLevel: number): [number, number] {
+  if (gameLevel <= 5) return [1, 10];
+  if (gameLevel <= 10) return [1, 20];
+  if (gameLevel <= 18) return [5, 35];
+  if (gameLevel <= 26) return [10, 55];
+  if (gameLevel <= 36) return [20, 80];
+  return [1, 100];
+}
+
+function genWrite1To100(ageGroup: AgeGroupId, level: Level, gameLevel?: number): Question {
+  const gl = gameLevel ?? level * 8;
+  const [lo, hi] = getRange100(gl);
+  const mode = pick(
+    gl <= 10
+      ? (['hear_write', 'next', 'between', 'before'] as const)
+      : (['hear_write', 'next', 'before', 'between', 'row100', 'skip', 'words_to_digit'] as const)
+  );
+
+  if (mode === 'hear_write') {
+    const n = randInt(lo, hi);
+    const ar = numberToArabicWords(n);
+    const en = numberToEnglishWords(n);
+    return {
+      id: uid(),
+      topic: 'write_1_100',
+      ageGroup,
+      level,
+      gameLevel: gl,
+      speakText: en,
+      speakLang: 'en',
+      prompt: {
+        ar: 'اقرأ أو اسمع الرقم ثم اكتبه بالأرقام:',
+        en: 'Read or listen, then write the number:',
+      },
+      display: ar,
+      displaySub: { ar: `🔊 ${en}`, en: `🔊 ${en}` },
+      inputKind: 'number',
+      answer: String(n),
+      answerDisplay: { ar: String(n), en: String(n) },
+      choices: makeNumberChoices(n, Math.max(2, Math.min(10, Math.round(hi * 0.1)))),
+      hint: {
+        ar: `اضغط زر السماعة 🔊 لتسمع الرقم بالإنجليزية: "${en}"`,
+        en: `Tap Listen 🔊 to hear "${en}"`,
+      },
+      explanation: {
+        ar: `${ar} (${en}) = ${n}`,
+        en: `${en} = ${n}`,
+      },
+      worksheetSpace: 'short',
+    };
+  }
+
+  if (mode === 'row100') {
+    const start = randInt(Math.max(1, lo), Math.min(95, Math.max(lo + 1, hi - 4)));
+    const hideIdx = randInt(1, 3);
+    const row = [0, 1, 2, 3, 4].map((i) => start + i);
+    const ans = row[hideIdx];
+    return {
+      id: uid(),
+      topic: 'write_1_100',
+      ageGroup,
+      level,
+      gameLevel: gl,
+      speakText: numberToEnglishWords(ans),
+      speakLang: 'en',
+      prompt: {
+        ar: 'اكتب الرقم الناقص في لوحة الـ 100:',
+        en: 'Write the missing number on the 100-chart:',
+      },
+      display: row.map((v, i) => (i === hideIdx ? '?' : String(v))).join(' , '),
+      displayLtr: true,
+      inputKind: 'number',
+      answer: String(ans),
+      answerDisplay: { ar: String(ans), en: String(ans) },
+      choices: makeNumberChoices(ans, 2),
+      hint: { ar: `الرقم بعد ${row[hideIdx - 1]} وقبل ${row[hideIdx + 1]}.`, en: `Between ${row[hideIdx - 1]} and ${row[hideIdx + 1]}.` },
+      explanation: { ar: `${row.join(' ، ')}`, en: `${row.join(', ')}` },
+      worksheetSpace: 'short',
+    };
+  }
+
+  if (mode === 'skip') {
+    const step = pick([2, 5, 10]);
+    const start = step * randInt(1, Math.max(2, Math.floor((hi - step * 2) / step)));
+    const ans = start + step;
+    return {
+      id: uid(),
+      topic: 'write_1_100',
+      ageGroup,
+      level,
+      gameLevel: gl,
+      prompt: { ar: `عدّ بالقفز (+${step}) واكتب الرقم:`, en: `Skip-count by ${step} and write:` },
+      display: `${start} , ? , ${start + step * 2}`,
+      displayLtr: true,
+      inputKind: 'number',
+      answer: String(ans),
+      answerDisplay: { ar: String(ans), en: String(ans) },
+      choices: makeNumberChoices(ans, step),
+      hint: { ar: `أضف ${step} إلى ${start}.`, en: `Add ${step} to ${start}.` },
+      explanation: { ar: `${start} + ${step} = ${ans}`, en: `${start} + ${step} = ${ans}` },
+      worksheetSpace: 'short',
+    };
+  }
+
+  if (mode === 'words_to_digit') {
+    const n = randInt(lo, hi);
+    const en = numberToEnglishWords(n);
+    return {
+      id: uid(),
+      topic: 'write_1_100',
+      ageGroup,
+      level,
+      gameLevel: gl,
+      speakText: en,
+      speakLang: 'en',
+      prompt: { ar: 'اكتب الرقم التالي بالأرقام:', en: 'Write this number in digits:' },
+      display: en,
+      displayLtr: true,
+      inputKind: 'number',
+      answer: String(n),
+      answerDisplay: { ar: String(n), en: String(n) },
+      choices: makeNumberChoices(n, 5),
+      hint: { ar: `بالعربية يعني: ${numberToArabicWords(n)}`, en: `Read carefully: ${en}` },
+      explanation: { ar: `${en} = ${n}`, en: `${en} = ${n}` },
+      worksheetSpace: 'short',
+    };
+  }
+
+  if (mode === 'next') {
+    const n = randInt(lo, Math.max(lo, hi - 1));
+    const ans = n + 1;
+    return {
+      id: uid(),
+      topic: 'write_1_100',
+      ageGroup,
+      level,
+      gameLevel: gl,
+      prompt: { ar: 'اكتب الرقم التالي مباشرة:', en: 'Write the next number:' },
+      display: `${n} , ?`,
+      displayLtr: true,
+      inputKind: 'number',
+      answer: String(ans),
+      answerDisplay: { ar: String(ans), en: String(ans) },
+      choices: makeNumberChoices(ans, 2),
+      hint: { ar: `${n} + 1 = ؟`, en: `${n} + 1 = ?` },
+      explanation: { ar: `بعد ${n} يأتي ${ans} (${numberToEnglishWords(ans)})`, en: `After ${n} comes ${ans}` },
+      worksheetSpace: 'short',
+    };
+  }
+
+  if (mode === 'before') {
+    const n = randInt(Math.max(2, lo), hi);
+    const ans = n - 1;
+    return {
+      id: uid(),
+      topic: 'write_1_100',
+      ageGroup,
+      level,
+      gameLevel: gl,
+      prompt: { ar: 'اكتب الرقم السابق مباشرة:', en: 'Write the number before:' },
+      display: `? , ${n}`,
+      displayLtr: true,
+      inputKind: 'number',
+      answer: String(ans),
+      answerDisplay: { ar: String(ans), en: String(ans) },
+      choices: makeNumberChoices(ans, 2),
+      hint: { ar: `${n} − 1 = ؟`, en: `${n} − 1 = ?` },
+      explanation: { ar: `قبل ${n} يأتي ${ans} (${numberToEnglishWords(ans)})`, en: `Before ${n} comes ${ans}` },
+      worksheetSpace: 'short',
+    };
+  }
+
+  const n = randInt(lo, Math.max(lo, hi - 2));
+  const ans = n + 1;
+  return {
+    id: uid(),
+    topic: 'write_1_100',
+    ageGroup,
+    level,
+    gameLevel: gl,
+    prompt: { ar: 'اكتب الرقم الموجود بين الرقمين:', en: 'Write the number in between:' },
+    display: `${n} , ? , ${n + 2}`,
+    displayLtr: true,
+    inputKind: 'number',
+    answer: String(ans),
+    answerDisplay: { ar: String(ans), en: String(ans) },
+    choices: makeNumberChoices(ans, 2),
+    hint: { ar: `عدّ من ${n} إلى ${n + 2}.`, en: `Count from ${n} to ${n + 2}.` },
+    explanation: { ar: `${n} ، ${ans} ، ${n + 2}`, en: `${n}, ${ans}, ${n + 2}` },
+    worksheetSpace: 'short',
+  };
+}
+
+function getEnglishWordRange(gameLevel: number): [number, number] {
+  if (gameLevel <= 5) return [1, 5];
+  if (gameLevel <= 10) return [1, 10];
+  if (gameLevel <= 18) return [11, 20];
+  if (gameLevel <= 26) return [20, 39];
+  if (gameLevel <= 36) return [40, 69];
+  if (gameLevel <= 45) return [70, 99];
+  return [1, 100];
+}
+
+function genEnglishWords(ageGroup: AgeGroupId, level: Level, gameLevel?: number): Question {
+  const gl = gameLevel ?? level * 8;
+  const [lo, hi] = getEnglishWordRange(gl);
+  const num =
+    gl === 50 && Math.random() < 0.25
+      ? 100
+      : randInt(lo, hi);
+  const en = numberToEnglishWords(num);
+  const ar = numberToArabicWords(num);
+  const lettersOnly = en.replace(/[^a-z]/gi, '').toUpperCase();
+  const canSpell = lettersOnly.length >= 3 && lettersOnly.length <= 10 && !en.includes(' ');
+
+  const modes: Array<'spell' | 'word_build' | 'read_en' | 'listen_num'> = canSpell
+    ? ['spell', 'spell', 'read_en', 'listen_num']
+    : ['word_build', 'read_en', 'listen_num'];
+  const mode = pick(modes);
+
+  if (mode === 'spell') {
+    const cleanChars = lettersOnly.split('');
+    // Add 1-2 extra distractor letters for gentle challenge (except very first levels)
+    const extraPool = shuffle('AEIOURSTNLMDG'.split('')).filter((c) => !cleanChars.includes(c));
+    const extras = gl <= 10 ? 1 : 2;
+    const bank = shuffle([...cleanChars, ...extraPool.slice(0, extras)]);
+    return {
+      id: uid(),
+      topic: 'english_words',
+      ageGroup,
+      level,
+      gameLevel: gl,
+      speakText: en,
+      speakLang: 'en',
+      letterBank: bank,
+      prompt: {
+        ar: 'اكتب الرقم بالحروف الإنجليزية (اضغط الحروف بالترتيب!):',
+        en: 'Spell this number in English letters:',
+      },
+      display: String(num),
+      displaySub: { ar: `${ar} • اضغط 🔊 للنطق`, en: `Tap 🔊 to hear it` },
+      displayLtr: true,
+      inputKind: 'spelling',
+      answer: en,
+      answerDisplay: { ar: en, en },
+      acceptableAnswers: [en, lettersOnly],
+      hint: {
+        ar: `تبدأ الكلمة بحرف "${lettersOnly[0]}" وتتكوّن من ${lettersOnly.length} حروف.`,
+        en: `Starts with "${lettersOnly[0]}" (${lettersOnly.length} letters).`,
+      },
+      explanation: {
+        ar: `${num} بالإنجليزية تُكتب: ${en} (${ar})`,
+        en: `${num} is spelled "${en}"`,
+      },
+      worksheetSpace: 'line',
+    };
+  }
+
+  if (mode === 'word_build') {
+    return {
+      id: uid(),
+      topic: 'english_words',
+      ageGroup,
+      level,
+      gameLevel: gl,
+      speakText: en,
+      speakLang: 'en',
+      prompt: {
+        ar: 'اكتب الرقم التالي بالحروف الإنجليزية:',
+        en: 'Write this number in English words:',
+      },
+      display: String(num),
+      displaySub: { ar: `${ar} • اضغط 🔊 للنطق`, en: `Tap 🔊 to hear it` },
+      displayLtr: true,
+      inputKind: 'words',
+      answer: String(num),
+      answerDisplay: { ar: en, en },
+      acceptableAnswers: [en, en.replace(/-/g, ' '), ar],
+      choices: makeWordChoices(num, Math.max(20, hi)).map((c) => ({
+        value: c.value,
+        label: { ar: c.label.en, en: c.label.en },
+      })),
+      wordBank: {
+        ar: buildEnglishWordBank(en),
+        en: buildEnglishWordBank(en),
+      },
+      hint: {
+        ar: `اضغط 🔊 لتسمع النطق: "${en}"`,
+        en: `Read tens then ones: "${en.split(/[\s-]/)[0]}..."`,
+      },
+      explanation: {
+        ar: `${num} بالإنجليزية = ${en}`,
+        en: `${num} = ${en}`,
+      },
+      worksheetSpace: 'line',
+    };
+  }
+
+  if (mode === 'listen_num') {
+    return {
+      id: uid(),
+      topic: 'english_words',
+      ageGroup,
+      level,
+      gameLevel: gl,
+      speakText: en,
+      speakLang: 'en',
+      prompt: {
+        ar: 'اسمع الكلمة الإنجليزية 🔊 واكتب الرقم:',
+        en: 'Read the English word and write the number:',
+      },
+      display: en,
+      displaySub: { ar: `اضغط 🔊 لسماع النطق`, en: `Tap 🔊 to listen` },
+      displayLtr: true,
+      inputKind: 'number',
+      answer: String(num),
+      answerDisplay: { ar: String(num), en: String(num) },
+      choices: makeNumberChoices(num, Math.max(2, Math.min(10, Math.round(hi * 0.1)))),
+      hint: {
+        ar: `بالعربية تعني: ${ar}`,
+        en: `Think of the digits for "${en}"`,
+      },
+      explanation: {
+        ar: `${en} = ${num} (${ar})`,
+        en: `${en} = ${num}`,
+      },
+      worksheetSpace: 'short',
+    };
+  }
+
+  return {
+    id: uid(),
+    topic: 'english_words',
+    ageGroup,
+    level,
+    gameLevel: gl,
+    speakText: en,
+    speakLang: 'en',
+    prompt: {
+      ar: 'اقرأ الكلمة الإنجليزية واكتب الرقم الصحيح:',
+      en: 'Read the word and enter the digits:',
+    },
+    display: en,
+    displaySub: { ar: `اضغط 🔊 لتسمعها`, en: `Tap 🔊 to hear it` },
+    displayLtr: true,
+    inputKind: 'number',
+    answer: String(num),
+    answerDisplay: { ar: String(num), en: String(num) },
+    choices: makeNumberChoices(num, Math.max(2, Math.min(10, Math.round(hi * 0.1)))),
+    hint: {
+      ar: `تذكّر: ${en} يعني ${ar}.`,
+      en: `Match each word part to its digit.`,
+    },
+    explanation: {
+      ar: `"${en}" بالأرقام هو ${num}`,
+      en: `"${en}" in digits is ${num}`,
+    },
+    worksheetSpace: 'short',
+  };
+}
+
 export function generateQuestion(
   ageGroup: AgeGroupId,
   topic: TopicId,
-  level: Level = 2
+  level: Level = 2,
+  gameLevel?: number
 ): Question {
   let target: Exclude<TopicId, 'mixed'>;
   if (topic === 'mixed') {
@@ -2514,6 +2877,10 @@ export function generateQuestion(
   }
 
   switch (target) {
+    case 'write_1_100':
+      return genWrite1To100(ageGroup, level, gameLevel);
+    case 'english_words':
+      return genEnglishWords(ageGroup, level, gameLevel);
     case 'count_objects':
       return genCountObjects(ageGroup, level);
     case 'odd_even':
@@ -2559,6 +2926,93 @@ export function generateQuestion(
     default:
       return genAddition(ageGroup, level);
   }
+}
+
+/** Maps any topic + gameLevel (1..50) to a balanced internal ageGroup for smooth progression */
+function inferAgeGroupForTopic(topic: TopicId, gameLevel: number): AgeGroupId {
+  if (
+    topic === 'count_objects' ||
+    topic === 'odd_even' ||
+    topic === 'clock_time' ||
+    topic === 'write_digit' ||
+    topic === 'write_1_100' ||
+    topic === 'english_words'
+  ) {
+    return 'explorers';
+  }
+  if (topic === 'multiplication' || topic === 'division' || topic === 'fractions' || topic === 'word_problems') {
+    return gameLevel <= 30 ? 'champions' : 'masters';
+  }
+  if (
+    topic === 'decimals' ||
+    topic === 'integers' ||
+    topic === 'order_of_ops' ||
+    topic === 'percentages' ||
+    topic === 'powers_roots' ||
+    topic === 'algebra'
+  ) {
+    return 'masters';
+  }
+  // Universal topics (addition, subtraction, number_to_words, words_to_number, compare, sequence, place_value, mixed)
+  if (gameLevel <= 25) return 'explorers';
+  if (gameLevel <= 40) return 'champions';
+  return 'masters';
+}
+
+/** Generate a bite-sized 50-level game stage session for ANY topic! */
+export function generateGameLevelSession(topic: TopicId, gameLevel: number): Question[] {
+  const gl = Math.max(1, Math.min(50, Math.floor(gameLevel)));
+  const diffLevel = mapGameLevelToDifficulty(gl);
+  const ageGroup = inferAgeGroupForTopic(topic, gl);
+  const count = getQuestionsPerGameLevel(gl);
+  const results: Question[] = [];
+  const seen = new Set<string>();
+
+  const mixedPool: Array<Exclude<TopicId, 'mixed'>> =
+    gl <= 15
+      ? ['write_1_100', 'english_words', 'count_objects', 'addition', 'subtraction', 'compare', 'odd_even', 'clock_time', 'sequence']
+      : gl <= 30
+      ? ['write_1_100', 'english_words', 'number_to_words', 'words_to_number', 'addition', 'subtraction', 'multiplication', 'division', 'compare', 'place_value', 'sequence', 'word_problems']
+      : ['english_words', 'number_to_words', 'multiplication', 'division', 'fractions', 'decimals', 'integers', 'order_of_ops', 'percentages', 'powers_roots', 'algebra', 'word_problems'];
+
+  let cycle = shuffle([...mixedPool]);
+  let lastTopic: string | null = null;
+
+  for (let i = 0; i < count; i++) {
+    let chosen: Exclude<TopicId, 'mixed'>;
+    if (topic === 'mixed') {
+      if (cycle.length === 0) {
+        cycle = shuffle([...mixedPool]);
+        if (cycle.length > 1 && cycle[0] === lastTopic) {
+          [cycle[0], cycle[1]] = [cycle[1], cycle[0]];
+        }
+      }
+      chosen = cycle.shift()!;
+      lastTopic = chosen;
+    } else {
+      chosen = topic;
+    }
+
+    let q: Question | null = null;
+    for (let attempt = 0; attempt < 16; attempt++) {
+      const candidate = generateQuestion(
+        topic === 'mixed' ? inferAgeGroupForTopic(chosen, gl) : ageGroup,
+        chosen,
+        diffLevel,
+        gl
+      );
+      candidate.gameLevel = gl;
+      const key = `${candidate.topic}:${candidate.display}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        q = candidate;
+        break;
+      }
+      q = candidate;
+    }
+    if (q) results.push(q);
+  }
+  return results;
 }
 
 export function generateSession(options: {
@@ -2646,6 +3100,13 @@ export function checkAnswer(
 
   if (wasMultipleChoice) {
     return input === question.answer;
+  }
+
+  if (question.inputKind === 'spelling') {
+    const clean = (s: string) => s.toLowerCase().replace(/[^a-z]/g, '');
+    const inp = clean(input);
+    const target = clean(question.answer);
+    return inp.length > 0 && inp === target;
   }
 
   if (question.inputKind === 'words') {
