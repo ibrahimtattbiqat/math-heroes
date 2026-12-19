@@ -64,6 +64,8 @@ interface AppContextValue {
   resetAllProgress: () => void;
   activeBadgeToast: BadgeDef | null;
   dismissBadgeToast: () => void;
+  focusMode: boolean;
+  setFocusMode: (enabled: boolean) => void;
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
@@ -77,6 +79,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [isStandalone, setIsStandalone] = useState(false);
   const [isIos, setIsIos] = useState(false);
   const [activeBadgeToast, setActiveBadgeToast] = useState<BadgeDef | null>(null);
+  const [focusMode, setFocusMode] = useState(false);
 
   const showUnlocked = useCallback((ids: string[]) => {
     if (ids.length === 0) return;
@@ -374,6 +377,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     resetAllProgress,
     activeBadgeToast,
     dismissBadgeToast: () => setActiveBadgeToast(null),
+    focusMode,
+    setFocusMode,
   };
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

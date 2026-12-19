@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import confetti from 'canvas-confetti';
 import { CheckCircle2, ChevronLeft, ChevronRight, Eraser, Trash2, Volume2 } from 'lucide-react';
 import { useApp } from '@/components/AppProvider';
-import { playCorrectSound, playTapSound, speakCheer } from '@/lib/audio';
+import { playCorrectSound, playTapSound, speakPronunciation } from '@/lib/audio';
 import { formatDigits } from '@/lib/digits';
 import { numberToArabicWords, numberToEnglishWords } from '@/lib/number-words';
 
@@ -252,7 +252,7 @@ export default function TracePage() {
             {current.speak && (
               <button
                 type="button"
-                onClick={() => speakCheer(current.speak, 'en', true)}
+                onClick={() => speakPronunciation(current.speak, 'en')}
                 className="inline-flex items-center gap-1 rounded-full bg-coral-50 border border-coral-200 px-3 py-0.5 text-[11px] font-extrabold text-coral-600 active:scale-95"
               >
                 <Volume2 className="h-3 w-3" />

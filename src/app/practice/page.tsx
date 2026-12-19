@@ -9,6 +9,8 @@ import {
   ArrowRight,
   Check,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Coins,
   Delete,
   FileDown,
@@ -22,6 +24,7 @@ import {
   Shuffle,
   Sparkles,
   Volume2,
+  VolumeX,
   XCircle,
 } from 'lucide-react';
 import { useApp } from '@/components/AppProvider';
@@ -37,7 +40,7 @@ import {
   playCorrectSound,
   playTapSound,
   playWrongSound,
-  speakCheer,
+  speakPronunciation,
 } from '@/lib/audio';
 import { formatDigits } from '@/lib/digits';
 import {
@@ -207,9 +210,16 @@ function PracticeContent() {
     recordAnswer,
     recordSession,
     resolveMistake,
+    setFocusMode,
   } = useApp();
 
   const [phase, setPhase] = useState<Phase>('setup');
+
+  // Distraction-free full focus mode: hide global header & bottom nav while playing/celebrating!
+  useEffect(() => {
+    setFocusMode(phase === 'playing' || phase === 'summary');
+    return () => setFocusMode(false);
+  }, [phase, setFocusMode]);
   const [selectedAge, setSelectedAge] = useState<AgeGroupId>(savedAge);
   const [selectedTopic, setSelectedTopic] = useState<TopicId>('mixed');
   const [difficultyMode, setDifficultyMode] = useState<DifficultyMode>('progressive');
@@ -976,19 +986,29 @@ function PracticeContent() {
         lang={lang}
       />
 
-      {/* Compact Top Quiz Progress Bar */}
-      <div className="flex items-center gap-2">
-        <button
-          type="button"
-          onClick={() => setPhase('setup')}
-          aria-label={lang === 'ar' ? 'رجوع' : 'Back'}
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white border border-slate-200 text-slate-600 shadow-sm active:scale-95"
-        >
-          {lang === 'ar' ? <ArrowRight className="h-4 w-4" /> : <ArrowLeft className="h-4 w-4" />}
-        </button>
+      {/* Minimal Distraction-Free Top Bar (NO global header/footer!) */}
+      <div className="flex items-center gap-2 pt-1">
+        {activeGameLevel ? (
+          <Link
+            href={`/levels?topic=${selectedTopic}`}
+            aria-label={lang === 'ar' ? 'خريطة المستويات' : 'Levels Map'}
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-white border border-slate-200 text-slate-700 shadow-sm active:scale-95"
+          >
+            {lang === 'ar' ? <ArrowRight className="h-5 w-5" /> : <ArrowLeft className="h-5 w-5" />}
+          </Link>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setPhase('setup')}
+            aria-label={lang === 'ar' ? 'رجوع' : 'Back'}
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-white border border-slate-200 text-slate-700 shadow-sm active:scale-95"
+          >
+            {lang === 'ar' ? <ArrowRight className="h-5 w-5" /> : <ArrowLeft className="h-5 w-5" />}
+          </button>
+        )}
 
         <div className="flex-1">
-          <div className="h-3 w-full overflow-hidden rounded-full bg-slate-200/80">
+          <div className="h-3.5 w-full overflow-hidden rounded-full bg-slate-200/80">
             <div
               className="h-full rounded-full bg-gradient-to-l from-mint-400 to-brand-500 transition-all duration-300"
               style={{ width: `${Math.max(5, pct)}%` }}
@@ -996,17 +1016,26 @@ function PracticeContent() {
           </div>
         </div>
 
-        <div className="shrink-0 rounded-xl bg-white border border-slate-200 px-2.5 py-1 text-xs font-extrabold text-slate-700 shadow-sm">
+        <div className="shrink-0 rounded-xl bg-white border border-slate-200 px-2.5 py-1.5 text-xs font-extrabold text-slate-700 shadow-sm">
           {isEndless
             ? `${formatDigits(index + 1, digits)} / ∞`
             : `${formatDigits(index + 1, digits)}/${formatDigits(questions.length, digits)}`}
         </div>
 
+        <button
+          type="button"
+          onClick={() => updatePreferences({ sound: !sound })}
+          aria-label={lang === 'ar' ? 'الصوت' : 'Sound'}
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-white border border-slate-200 text-slate-600 shadow-sm active:scale-95"
+        >
+          {sound ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4 text-slate-400" />}
+        </button>
+
         {isEndless && (
           <button
             type="button"
             onClick={finishSession}
-            className="shrink-0 rounded-xl bg-sunny-100 border border-sunny-300 px-2.5 py-1 text-xs font-extrabold text-sunny-700 active:scale-95"
+            className="shrink-0 rounded-xl bg-sunny-100 border border-sunny-300 px-2.5 py-1.5 text-xs font-extrabold text-sunny-700 active:scale-95"
           >
             {lang === 'ar' ? 'إنهاء' : 'Done'}
           </button>
@@ -1014,9 +1043,9 @@ function PracticeContent() {
       </div>
 
       {/* Compact Main Question Card */}
-      <div className="math-card p-3 sm:p-5">
-        {/* Topic + Level + Streak Row */}
-        <div className="flex items-center justify-between gap-2 mb-1.5">
+      <div className="math-card p-3.5 sm:p-5">
+        {/* Topic + Level Quick Switcher + Streak Row */}
+        <div className="flex items-center justify-between gap-2 mb-2">
           <div
             className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-extrabold ${topicMeta.softBg} ${topicMeta.textColor}`}
           >
@@ -1031,15 +1060,42 @@ function PracticeContent() {
                 {formatDigits(streak, digits)}
               </span>
             )}
-            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-extrabold text-slate-600">
-              {activeGameLevel
-                ? lang === 'ar'
-                  ? `مستوى ${formatDigits(activeGameLevel, digits)}/${formatDigits(TOTAL_GAME_LEVELS, digits)}`
-                  : `Lv ${activeGameLevel}/50`
-                : lang === 'ar'
-                ? `م${formatDigits(currentQuestion.level, digits)}`
-                : `Lv${currentQuestion.level}`}
-            </span>
+            {activeGameLevel ? (
+              <div className="inline-flex items-center gap-0.5 rounded-full bg-slate-100 px-1 py-0.5 text-[11px] font-extrabold text-slate-700">
+                <button
+                  type="button"
+                  disabled={activeGameLevel <= 1}
+                  onClick={() => startGameLevel(selectedTopic, activeGameLevel - 1)}
+                  aria-label={lang === 'ar' ? 'المستوى السابق' : 'Previous level'}
+                  className="flex h-5 w-5 items-center justify-center rounded-full hover:bg-white disabled:opacity-30"
+                >
+                  {lang === 'ar' ? <ChevronRight className="h-3.5 w-3.5" /> : <ChevronLeft className="h-3.5 w-3.5" />}
+                </button>
+                <span className="px-1">
+                  {lang === 'ar'
+                    ? `م${formatDigits(activeGameLevel, digits)}`
+                    : `Lv${activeGameLevel}`}
+                </span>
+                <button
+                  type="button"
+                  disabled={
+                    activeGameLevel >= TOTAL_GAME_LEVELS ||
+                    activeGameLevel >= (progress.topicLevels[selectedTopic]?.highestUnlocked ?? 1)
+                  }
+                  onClick={() => startGameLevel(selectedTopic, activeGameLevel + 1)}
+                  aria-label={lang === 'ar' ? 'المستوى التالي' : 'Next level'}
+                  className="flex h-5 w-5 items-center justify-center rounded-full hover:bg-white disabled:opacity-30"
+                >
+                  {lang === 'ar' ? <ChevronLeft className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+                </button>
+              </div>
+            ) : (
+              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-extrabold text-slate-600">
+                {lang === 'ar'
+                  ? `م${formatDigits(currentQuestion.level, digits)}`
+                  : `Lv${currentQuestion.level}`}
+              </span>
+            )}
           </div>
         </div>
 
@@ -1077,7 +1133,9 @@ function PracticeContent() {
           {currentQuestion.speakText && (
             <button
               type="button"
-              onClick={() => speakCheer(currentQuestion.speakText!, currentQuestion.speakLang || 'en', true)}
+              onClick={() =>
+                speakPronunciation(currentQuestion.speakText!, currentQuestion.speakLang || 'en')
+              }
               className="inline-flex items-center gap-1 rounded-full bg-coral-50 border border-coral-200 px-3 py-1 text-[11px] font-extrabold text-coral-600 active:scale-95"
             >
               <Volume2 className="h-3.5 w-3.5" />

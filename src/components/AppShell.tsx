@@ -35,6 +35,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     updatePreferences,
     activeBadgeToast,
     dismissBadgeToast,
+    focusMode,
   } = useApp();
 
   const navItems = [
@@ -53,7 +54,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-dvh flex flex-col">
-      {/* Compact Sticky Mobile-First Header */}
+      {/* Global Header (HIDDEN in Focus Mode so child focuses 100% on the question!) */}
+      {!focusMode && (
       <header className="no-print sticky top-0 z-40 border-b border-slate-200/70 bg-white/85 backdrop-blur-md pt-safe">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-2 px-3 pb-2.5 sm:px-5 sm:py-3">
           {/* Logo */}
@@ -155,9 +157,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </div>
       </header>
+      )}
 
       {/* Main Content */}
-      <main className="mx-auto w-full max-w-5xl flex-1 px-3 pt-2.5 sm:px-5 sm:pt-5 main-bottom-space md:pb-12">
+      <main
+        className={`mx-auto w-full max-w-5xl flex-1 px-3 sm:px-5 ${
+          focusMode
+            ? 'pt-safe pb-safe flex flex-col justify-start sm:justify-center'
+            : 'pt-2.5 sm:pt-5 main-bottom-space md:pb-12'
+        }`}
+      >
         {children}
       </main>
 
@@ -188,7 +197,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       )}
 
-      {/* App-Like Mobile Bottom Navigation Bar */}
+      {/* App-Like Mobile Bottom Navigation Bar (HIDDEN in Focus Mode!) */}
+      {!focusMode && (
       <nav className="no-print fixed bottom-0 left-0 right-0 z-40 md:hidden border-t border-slate-200/80 bg-white/95 backdrop-blur-lg pb-safe">
         <div className="mx-auto grid max-w-md grid-cols-5 px-1 pt-1.5">
           {navItems.map((item) => {
@@ -217,6 +227,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           })}
         </div>
       </nav>
+      )}
     </div>
   );
 }

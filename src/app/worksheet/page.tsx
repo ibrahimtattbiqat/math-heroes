@@ -16,7 +16,7 @@ import { useApp } from '@/components/AppProvider';
 import { ClockFace } from '@/components/ClockFace';
 import { formatDigits } from '@/lib/digits';
 import { generateSession, getLocalizedDisplay } from '@/lib/math-engine';
-import { AGE_GROUPS, AGE_GROUP_LIST, TOPICS } from '@/lib/topics';
+import { GAME_WORLD_IDS, TOPICS } from '@/lib/topics';
 import { AgeGroupId, DifficultyMode, DigitStyle, Lang, Question, TopicId } from '@/lib/types';
 
 function chunkQuestions<T>(arr: T[], size: number): T[][] {
@@ -33,10 +33,10 @@ function WorksheetContent() {
   const [wsDigits, setWsDigits] = useState<DigitStyle>(appDigits);
   const [ageGroup, setAgeGroup] = useState<AgeGroupId>(appAge);
   const [selectedTopics, setSelectedTopics] = useState<Array<Exclude<TopicId, 'mixed'>>>([
+    'write_1_100',
+    'english_words',
     'addition',
     'subtraction',
-    'number_to_words',
-    'words_to_number',
   ]);
   const [questionCount, setQuestionCount] = useState(12);
   const [difficultyMode, setDifficultyMode] = useState<DifficultyMode>('progressive');
@@ -54,11 +54,8 @@ function WorksheetContent() {
   const initRef = useRef(false);
 
   const availableTopics = useMemo(
-    () =>
-      AGE_GROUPS[ageGroup].topics.filter(
-        (t): t is Exclude<TopicId, 'mixed'> => t !== 'mixed'
-      ),
-    [ageGroup]
+    () => GAME_WORLD_IDS.filter((t): t is Exclude<TopicId, 'mixed'> => t !== 'mixed'),
+    []
   );
 
   const generateNew = useCallback(
@@ -98,15 +95,15 @@ function WorksheetContent() {
     const topicParam = searchParams.get('topic') as TopicId | null;
     const countParam = searchParams.get('count');
 
-    const initAge: AgeGroupId = ageParam && AGE_GROUPS[ageParam] ? ageParam : appAge;
+    const initAge: AgeGroupId = ageParam || appAge;
     const initCount = countParam ? Math.min(60, Math.max(6, Number(countParam) || 12)) : 12;
-    const ageTopics = AGE_GROUPS[initAge].topics.filter(
+    const allTopics = GAME_WORLD_IDS.filter(
       (t): t is Exclude<TopicId, 'mixed'> => t !== 'mixed'
     );
     const initTopics =
-      topicParam && topicParam !== 'mixed' && ageTopics.includes(topicParam)
+      topicParam && topicParam !== 'mixed' && allTopics.includes(topicParam)
         ? [topicParam]
-        : ageTopics.slice(0, 4);
+        : ['write_1_100', 'english_words', 'addition', 'subtraction'] as Array<Exclude<TopicId, 'mixed'>>;
 
     setWsLang(appLang);
     setWsDigits(appDigits);
@@ -131,16 +128,6 @@ function WorksheetContent() {
       }
     }
   }, [hydrated, searchParams, appLang, appDigits, appAge, progress.preferences.childName, generateNew]);
-
-  const handleAgeChange = (nextAge: AgeGroupId) => {
-    setAgeGroup(nextAge);
-    const nextPool = AGE_GROUPS[nextAge].topics.filter(
-      (t): t is Exclude<TopicId, 'mixed'> => t !== 'mixed'
-    );
-    const nextSelected = nextPool.slice(0, 4);
-    setSelectedTopics(nextSelected);
-    generateNew({ age: nextAge, topics: nextSelected });
-  };
 
   const toggleTopic = (tid: Exclude<TopicId, 'mixed'>) => {
     setSelectedTopics((prev) => {
@@ -174,8 +161,8 @@ function WorksheetContent() {
 
   const defaultTitle =
     wsLang === 'ar'
-      ? `ورقة عمل رياضيات — ${AGE_GROUPS[ageGroup].label.ar}`
-      : `Math Practice Worksheet — ${AGE_GROUPS[ageGroup].label.en}`;
+      ? 'ورقة عمل رياضيات — أبطال الرياضيات'
+      : 'Math Practice Worksheet — Math Heroes';
   const finalTitle = worksheetTitle.trim() || defaultTitle;
 
   const buildPdfBlob = async (): Promise<{ blob: Blob; filename: string } | null> => {
@@ -331,30 +318,7 @@ function WorksheetContent() {
             </div>
           </div>
 
-          {/* Age Group */}
-          <div>
-            <label className="text-xs font-extrabold text-slate-500">
-              {appLang === 'ar' ? 'الفئة العمرية' : 'Age Group'}
-            </label>
-            <div className="mt-1.5 grid grid-cols-3 gap-2">
-              {AGE_GROUP_LIST.map((g) => (
-                <button
-                  key={g.id}
-                  type="button"
-                  onClick={() => handleAgeChange(g.id)}
-                  className={`rounded-xl border-2 py-2 px-2 text-xs font-extrabold transition ${
-                    ageGroup === g.id
-                      ? 'border-brand-500 bg-brand-50 text-brand-700'
-                      : 'border-slate-100 bg-slate-50 text-slate-600'
-                  }`}
-                >
-                  {g.badge} {g.ages[appLang]}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Topics Multi-select */}
+          {/* Topics Multi-select (All Worlds — No Age Gates!) */}
           <div>
             <div className="flex items-center justify-between">
               <label className="text-xs font-extrabold text-slate-500">

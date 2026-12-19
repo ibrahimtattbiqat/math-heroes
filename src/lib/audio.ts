@@ -160,6 +160,29 @@ export function speakCheer(phrase: string, lang: Lang, enabled = true) {
   }
 }
 
+/** Clear slightly slower pronunciation for learning numbers & English words */
+export function speakPronunciation(text: string, lang: 'en' | 'ar' = 'en') {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+  try {
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(text);
+    utter.lang = lang === 'ar' ? 'ar-EG' : 'en-US';
+    utter.rate = 0.88;
+    utter.pitch = 1.05;
+    utter.volume = 0.95;
+    const voices = window.speechSynthesis.getVoices();
+    const matching = voices.find((v) =>
+      lang === 'ar' ? v.lang.toLowerCase().startsWith('ar') : v.lang.toLowerCase().startsWith('en')
+    );
+    if (matching) utter.voice = matching;
+    if (matching || lang === 'en') {
+      window.speechSynthesis.speak(utter);
+    }
+  } catch {
+    // Graceful no-op
+  }
+}
+
 export function playTapSound(enabled = true) {
   if (!enabled) return;
   playTone(540, 0.05, 'triangle', 0.055);

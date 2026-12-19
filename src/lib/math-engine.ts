@@ -207,6 +207,8 @@ function genNumberToWords(ageGroup: AgeGroupId, level: Level): Question {
     topic: 'number_to_words',
     ageGroup,
     level,
+    speakText: en,
+    speakLang: 'en',
     prompt: {
       ar: 'اكتب هذا الرقم بالحروف:',
       en: 'Write this number in words:',
@@ -256,6 +258,8 @@ function genWordsToNumber(ageGroup: AgeGroupId, level: Level): Question {
     topic: 'words_to_number',
     ageGroup,
     level,
+    speakText: en,
+    speakLang: 'en',
     prompt: {
       ar: 'اقرأ الكلمات واكتب الرقم الصحيح:',
       en: 'Read the words and write the number:',
@@ -2712,7 +2716,11 @@ function genEnglishWords(ageGroup: AgeGroupId, level: Level, gameLevel?: number)
   const en = numberToEnglishWords(num);
   const ar = numberToArabicWords(num);
   const lettersOnly = en.replace(/[^a-z]/gi, '').toUpperCase();
-  const canSpell = lettersOnly.length >= 3 && lettersOnly.length <= 10 && !en.includes(' ');
+  const canSpell =
+    lettersOnly.length >= 3 &&
+    lettersOnly.length <= 9 &&
+    !en.includes(' ') &&
+    !en.includes('-');
 
   const modes: Array<'spell' | 'word_build' | 'read_en' | 'listen_num'> = canSpell
     ? ['spell', 'spell', 'read_en', 'listen_num']
