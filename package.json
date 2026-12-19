@@ -2,7 +2,7 @@
   "name": "math-heroes",
   "version": "1.0.0",
   "private": true,
-  "description": "Mobile-first offline-capable math practice & PDF worksheet generator for kids aged 6 to 15.",
+  "description": "Mobile-first offline math adventure game for kids with 26 worlds × 50 levels, English number words 1–100, and interactive 100-chart.",
   "scripts": {
     "dev": "next dev",
     "build": "next build && node scripts/generate-sw.mjs",
@@ -15,8 +15,6 @@
   "type": "module",
   "dependencies": {
     "canvas-confetti": "^1.9.4",
-    "html-to-image": "^1.11.13",
-    "jspdf": "^4.2.1",
     "lucide-react": "^1.94.0",
     "next": "^16.5.3",
     "react": "^19.3.1",

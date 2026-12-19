@@ -7,14 +7,17 @@ import {
   ChevronUp,
   Coins,
   Flame,
+  Gift,
+  Grid3x3,
   Play,
   Shuffle,
   Star,
+  Timer,
 } from 'lucide-react';
 import { useApp } from '@/components/AppProvider';
 import { PwaInstallBanner } from '@/components/PwaInstallBanner';
 import { TopicIcon } from '@/components/TopicIcon';
-import { getFirstName } from '@/lib/audio';
+import { getFirstName, playCelebrateSound } from '@/lib/audio';
 import { formatDigits } from '@/lib/digits';
 import { TOTAL_GAME_LEVELS, getAvatarById } from '@/lib/rewards';
 import { GAME_WORLD_IDS, TOPICS } from '@/lib/topics';
@@ -26,7 +29,7 @@ const MAIN_WORLDS: TopicId[] = [
   'count_objects',
   'addition',
   'subtraction',
-  'number_to_words',
+  'shapes',
 ];
 
 function SimpleWorldCard({
@@ -95,8 +98,9 @@ function SimpleWorldCard({
 }
 
 export default function HomePage() {
-  const { lang, digits, progress } = useApp();
+  const { lang, digits, sound, progress, claimDailyChest } = useApp();
   const [showMore, setShowMore] = useState(false);
+  const [showQuests, setShowQuests] = useState(false);
 
   const firstName = getFirstName(progress.preferences.childName, lang);
   const avatar = getAvatarById(progress.preferences.activeAvatar);
@@ -107,6 +111,13 @@ export default function HomePage() {
 
   const moreWorlds = GAME_WORLD_IDS.filter((id) => !MAIN_WORLDS.includes(id));
 
+  const dq = progress.dailyQuests;
+  const q1Done = (dq?.correctTotal ?? 0) >= 8;
+  const q2Done = (dq?.englishWords ?? 0) >= 2;
+  const q3Done = (dq?.visualGames ?? 0) >= 2;
+  const questsCompleted = (q1Done ? 1 : 0) + (q2Done ? 1 : 0) + (q3Done ? 1 : 0);
+  const chestReady = q1Done && q2Done && q3Done && !dq?.chestClaimed;
+
   const getStats = (topicId: TopicId) => {
     const lp = progress.topicLevels[topicId];
     return {
@@ -116,11 +127,11 @@ export default function HomePage() {
   };
 
   return (
-    <div className="w-full max-w-2xl mx-auto space-y-4">
+    <div className="w-full max-w-2xl mx-auto space-y-3.5">
       <PwaInstallBanner />
 
-      {/* Simple, Calm & Joyful Hero */}
-      <section className="rounded-[28px] bg-gradient-to-br from-brand-600 via-brand-500 to-berry-500 p-4 sm:p-6 text-white shadow-card space-y-4">
+      {/* Clean, Calm & Joyful Hero */}
+      <section className="rounded-[28px] bg-gradient-to-br from-brand-600 via-brand-500 to-berry-500 p-4 sm:p-6 text-white shadow-card space-y-3.5">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <Link
@@ -131,13 +142,7 @@ export default function HomePage() {
             </Link>
             <div>
               <h1 className="text-xl sm:text-2xl font-black leading-tight">
-                {lang === 'ar'
-                  ? firstName
-                    ? `أهلاً يا ${firstName}!`
-                    : 'أهلاً يا بطل!'
-                  : firstName
-                  ? `Hi, ${firstName}!`
-                  : 'Hi, Hero!'}
+                {lang === 'ar' ? `أهلاً يا ${firstName}!` : `Hi, ${firstName}!`}
               </h1>
               <div className="mt-1 flex items-center gap-3 text-xs font-extrabold text-white/90">
                 <span className="inline-flex items-center gap-1">
@@ -160,7 +165,7 @@ export default function HomePage() {
         <div className="grid grid-cols-2 gap-2.5">
           <Link
             href={`/practice?topic=${resumeTopic}&level=${resumeLevel}&autostart=1`}
-            className="btn-sunny h-13 py-3 text-sm sm:text-base"
+            className="btn-sunny h-12 py-3 text-sm sm:text-base"
           >
             <Play className="h-4 w-4 fill-slate-900" />
             <span>
@@ -172,13 +177,101 @@ export default function HomePage() {
 
           <Link
             href="/levels?topic=mixed"
-            className="btn-chunky bg-white/15 hover:bg-white/25 text-white border border-white/30 border-b-4 border-b-white/20 h-13 py-3 text-sm sm:text-base"
+            className="btn-chunky bg-white/15 hover:bg-white/25 text-white border border-white/30 border-b-4 border-b-white/20 h-12 py-3 text-sm sm:text-base"
           >
             <Shuffle className="h-4 w-4" />
             <span>{lang === 'ar' ? 'تحدي عشوائي' : 'Random Mix'}</span>
           </Link>
         </div>
       </section>
+
+      {/* Sleek Collapsible Daily Quests Bar + Quick Bonus Tools */}
+      <div className="space-y-2">
+        <div className="grid grid-cols-3 gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              if (chestReady) {
+                const ok = claimDailyChest();
+                if (ok) playCelebrateSound(sound, lang, lang === 'ar' ? `مبروك يا ${firstName}!` : `Awesome, ${firstName}!`);
+              } else {
+                setShowQuests((v) => !v);
+              }
+            }}
+            className={`rounded-2xl border-2 px-2.5 py-2.5 text-xs font-extrabold flex items-center justify-center gap-1.5 active:scale-95 transition-transform ${
+              chestReady
+                ? 'bg-sunny-300 border-sunny-500 text-slate-900 animate-pulse'
+                : 'bg-white border-slate-100 text-slate-700 shadow-sm'
+            }`}
+          >
+            <Gift className="h-4 w-4 text-coral-500 shrink-0" />
+            <span className="truncate">
+              {chestReady
+                ? lang === 'ar'
+                  ? 'افتح الكنز!'
+                  : 'Claim!'
+                : `${formatDigits(questsCompleted, digits)}/3`}
+            </span>
+          </button>
+
+          <Link
+            href="/chart"
+            className="rounded-2xl bg-white border-2 border-slate-100 px-2.5 py-2.5 text-xs font-extrabold text-brand-700 shadow-sm flex items-center justify-center gap-1.5 active:scale-95 transition-transform"
+          >
+            <Grid3x3 className="h-4 w-4 shrink-0" />
+            <span className="truncate">{lang === 'ar' ? 'لوحة 100' : '100-Chart'}</span>
+          </Link>
+
+          <Link
+            href="/practice?mode=speed&topic=mixed"
+            className="rounded-2xl bg-white border-2 border-slate-100 px-2.5 py-2.5 text-xs font-extrabold text-coral-600 shadow-sm flex items-center justify-center gap-1.5 active:scale-95 transition-transform"
+          >
+            <Timer className="h-4 w-4 shrink-0" />
+            <span className="truncate">{lang === 'ar' ? 'تحدي 60ث' : '60s Rush'}</span>
+          </Link>
+        </div>
+
+        {showQuests && (
+          <div className="math-card p-3.5 space-y-2 animate-pop-in">
+            <div className="flex items-center justify-between text-xs font-black text-slate-800">
+              <span>{lang === 'ar' ? '🎁 مهام اليوم (+60 عملة!)' : '🎁 Daily Quests (+60 coins!)'}</span>
+              {dq?.chestClaimed && (
+                <span className="text-mint-600">{lang === 'ar' ? '✓ تم الفتح' : '✓ Claimed'}</span>
+              )}
+            </div>
+            {[
+              {
+                label: lang === 'ar' ? 'حل 8 أسئلة صحيحة' : 'Solve 8 questions correctly',
+                cur: Math.min(8, dq?.correctTotal ?? 0),
+                goal: 8,
+                done: q1Done,
+              },
+              {
+                label: lang === 'ar' ? '2 أسئلة كلمات أو إنجليزي' : '2 word or English questions',
+                cur: Math.min(2, dq?.englishWords ?? 0),
+                goal: 2,
+                done: q2Done,
+              },
+              {
+                label: lang === 'ar' ? '2 ألعاب بصرية (عدّ/أشكال/نقود/ساعة)' : '2 visual games (count/shapes/money)',
+                cur: Math.min(2, dq?.visualGames ?? 0),
+                goal: 2,
+                done: q3Done,
+              },
+            ].map((q) => (
+              <div key={q.label} className="flex items-center justify-between gap-2 text-xs font-bold">
+                <span className={q.done ? 'text-mint-700 line-through' : 'text-slate-600'}>
+                  {q.done ? '✓ ' : '• '}
+                  {q.label}
+                </span>
+                <span className="shrink-0 text-slate-500">
+                  {formatDigits(q.cur, digits)}/{formatDigits(q.goal, digits)}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
 
       {/* Main 6 Worlds — Big, Clear & Zero Clutter */}
       <section className="grid grid-cols-2 sm:grid-cols-3 gap-3">
@@ -197,7 +290,7 @@ export default function HomePage() {
         })}
       </section>
 
-      {/* Expandable More Worlds */}
+      {/* Expandable More Worlds (All 20 additional worlds!) */}
       <section className="space-y-3">
         <button
           type="button"

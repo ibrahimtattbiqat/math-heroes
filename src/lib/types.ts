@@ -14,6 +14,9 @@ export type TopicId =
   | 'number_to_words'
   | 'words_to_number'
   | 'write_digit'
+  | 'shapes'
+  | 'money'
+  | 'measurement'
   | 'odd_even'
   | 'clock_time'
   | 'compare'
@@ -35,16 +38,38 @@ export interface BilingualText {
   en: string;
 }
 
+export type ShapeKind =
+  | 'circle'
+  | 'triangle'
+  | 'square'
+  | 'rectangle'
+  | 'pentagon'
+  | 'hexagon'
+  | 'diamond'
+  | 'star';
+
 export interface VisualGroup {
   emoji: string;
   count: number;
   operator?: '+' | '-';
   secondCount?: number;
   crossed?: number;
-  mode?: 'count' | 'tenframe' | 'pairs' | 'compare' | 'clock';
+  mode?: 'count' | 'tenframe' | 'pairs' | 'compare' | 'clock' | 'numberline' | 'shape' | 'money' | 'measure';
   hour?: number;
   minute?: number;
   secondEmoji?: string;
+  // Number line jump fields
+  nlStart?: number;
+  nlDelta?: number; // + right, - left
+  nlMax?: number;
+  // Shape field
+  shape?: ShapeKind;
+  shapeColor?: string;
+  // Money bills/coins (EGP values like 1, 5, 10, 20, 50, 100)
+  bills?: number[];
+  // Measurement bars (e.g. compare lengths/heights/weights)
+  measureKind?: 'length' | 'height' | 'weight';
+  measureItems?: Array<{ label: string; value: number; color: string; emoji?: string }>;
 }
 
 export type InputKind = 'number' | 'words' | 'symbol' | 'fraction' | 'choice' | 'spelling';
@@ -170,6 +195,21 @@ export interface UserPreferences {
   langDefaultV2?: boolean;
 }
 
+export interface DailyQuestState {
+  date: string; // YYYY-MM-DD
+  correctTotal: number;
+  englishWords: number;
+  visualGames: number;
+  chestClaimed: boolean;
+}
+
+export interface CustomVoiceClip {
+  id: string;
+  label: string;
+  dataUrl: string; // compact base64 audio
+  createdAt: number;
+}
+
 export interface UserProgress {
   xp: number;
   stars: number;
@@ -181,6 +221,9 @@ export interface UserProgress {
   totalSolved: number;
   totalCorrect: number;
   bestAnswerStreak: number;
+  bestSpeedScore: number;
+  dailyQuests: DailyQuestState;
+  customVoices: CustomVoiceClip[];
   topicStats: Partial<Record<TopicId, TopicStats>>;
   topicLevels: Partial<Record<TopicId, TopicLevelProgress>>;
   unlockedAvatars: string[];

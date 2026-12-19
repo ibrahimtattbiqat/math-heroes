@@ -50,6 +50,15 @@ export const DEFAULT_PROGRESS: UserProgress = {
   totalSolved: 0,
   totalCorrect: 0,
   bestAnswerStreak: 0,
+  bestSpeedScore: 0,
+  dailyQuests: {
+    date: getTodayKey(),
+    correctTotal: 0,
+    englishWords: 0,
+    visualGames: 0,
+    chestClaimed: false,
+  },
+  customVoices: [],
   topicStats: {},
   topicLevels: {},
   unlockedAvatars: ['hero_star'],
@@ -85,6 +94,18 @@ export function loadProgress(): UserProgress {
       streakDays,
       todaySolved,
       coins: parsed.coins ?? (parsed.stars ?? 0) * 10,
+      bestSpeedScore: parsed.bestSpeedScore ?? 0,
+      dailyQuests:
+        parsed.dailyQuests && parsed.dailyQuests.date === today
+          ? parsed.dailyQuests
+          : {
+              date: today,
+              correctTotal: 0,
+              englishWords: 0,
+              visualGames: 0,
+              chestClaimed: false,
+            },
+      customVoices: Array.isArray(parsed.customVoices) ? parsed.customVoices.slice(0, 3) : [],
       topicStats: parsed.topicStats ?? {},
       topicLevels: parsed.topicLevels ?? {},
       unlockedAvatars:
@@ -177,10 +198,44 @@ export function applyAnswerToProgress(
 
   const xpGain = isCorrect ? 8 + question.level * 2 : 2;
   const coinGain = isCorrect ? 4 + (currentStreak >= 3 ? 3 : 0) : 0;
+
+  // Update Daily Quests progress!
+  const curQuests =
+    prev.dailyQuests?.date === today
+      ? prev.dailyQuests
+      : {
+          date: today,
+          correctTotal: 0,
+          englishWords: 0,
+          visualGames: 0,
+          chestClaimed: false,
+        };
+  const isEnglishQ =
+    question.topic === 'english_words' ||
+    question.topic === 'words_to_number' ||
+    question.topic === 'number_to_words';
+  const isVisualQ =
+    question.topic === 'count_objects' ||
+    question.topic === 'shapes' ||
+    question.topic === 'money' ||
+    question.topic === 'measurement' ||
+    question.topic === 'clock_time' ||
+    question.topic === 'odd_even';
+
+  const nextQuests = isCorrect
+    ? {
+        ...curQuests,
+        correctTotal: curQuests.correctTotal + 1,
+        englishWords: curQuests.englishWords + (isEnglishQ ? 1 : 0),
+        visualGames: curQuests.visualGames + (isVisualQ ? 1 : 0),
+      }
+    : curQuests;
+
   const nextBase: UserProgress = {
     ...prev,
     xp: prev.xp + xpGain,
     coins: prev.coins + coinGain,
+    dailyQuests: nextQuests,
     streakDays,
     lastActiveDate: today,
     todaySolved: (isFirstToday ? 0 : prev.todaySolved) + 1,

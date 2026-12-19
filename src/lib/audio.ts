@@ -199,21 +199,45 @@ export function playTapSound(enabled = true) {
   playTone(540, 0.05, 'triangle', 0.055);
 }
 
-/** Joyful ascending fanfare + gentle applause + synchronous spoken cheer (mobile-safe!) */
-export function playCorrectSound(enabled = true, streak = 1, lang?: Lang, phrase?: string) {
+/** Plays a random parent-recorded audio clip (Baba/Mama voice!) if available */
+function playCustomClip(dataUrls: string[]): boolean {
+  if (!dataUrls || dataUrls.length === 0 || typeof window === 'undefined') return false;
+  try {
+    const pick = dataUrls[Math.floor(Math.random() * dataUrls.length)];
+    const audio = new Audio(pick);
+    audio.volume = 1;
+    audio.play().catch(() => {});
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Joyful ascending fanfare + gentle applause + custom parent voice (or synchronous Web Speech cheer!) */
+export function playCorrectSound(
+  enabled = true,
+  streak = 1,
+  lang?: Lang,
+  phrase?: string,
+  customVoiceUrls?: string[]
+) {
   if (!enabled) return;
 
-  // Call speech synchronously inside the tap gesture so iOS Safari & Android Chrome NEVER block it!
-  if (lang && phrase) {
+  // Prefer recorded Baba/Mama voice clip if present; otherwise speak cheer synchronously!
+  const playedCustom = customVoiceUrls && customVoiceUrls.length > 0
+    ? playCustomClip(customVoiceUrls)
+    : false;
+
+  if (!playedCustom && lang && phrase) {
     speakCheer(phrase, lang, enabled);
   }
 
-  playTone(523.25, 0.12, 'sine', 0.09, 0); // C5
-  playTone(659.25, 0.12, 'sine', 0.09, 0.06); // E5
-  playTone(783.99, 0.15, 'sine', 0.1, 0.12); // G5
-  playTone(1046.5, 0.24, 'triangle', 0.1, 0.18); // C6 sparkle!
+  playTone(523.25, 0.12, 'sine', 0.08, 0); // C5
+  playTone(659.25, 0.12, 'sine', 0.08, 0.06); // E5
+  playTone(783.99, 0.15, 'sine', 0.09, 0.12); // G5
+  playTone(1046.5, 0.24, 'triangle', 0.09, 0.18); // C6 sparkle!
 
-  playApplauseShimmer(streak >= 3 ? 0.65 : 0.4, streak >= 3 ? 0.055 : 0.04);
+  playApplauseShimmer(streak >= 3 ? 0.65 : 0.4, streak >= 3 ? 0.05 : 0.035);
 }
 
 export function playWrongSound(enabled = true) {

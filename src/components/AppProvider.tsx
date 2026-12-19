@@ -12,6 +12,7 @@ import {
 import {
   AgeGroupId,
   BadgeDef,
+  CustomVoiceClip,
   DigitStyle,
   Lang,
   Question,
@@ -57,6 +58,11 @@ interface AppContextValue {
   unlockAvatar: (avatarId: string, cost: number) => boolean;
   selectAvatar: (avatarId: string) => void;
   unlockAllLevelsUpTo: (topic: TopicId, level: number) => void;
+  claimDailyChest: () => boolean;
+  recordSpeedScore: (score: number) => boolean;
+  addCustomVoice: (clip: CustomVoiceClip) => void;
+  deleteCustomVoice: (clipId: string) => void;
+  importProgressData: (data: Partial<UserProgress>) => void;
   resolveMistake: (mistakeId: string) => void;
   clearMistakes: () => void;
   incrementTraced: () => void;
@@ -334,6 +340,90 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (unlocked.length > 0) showUnlocked(unlocked);
   }, [showUnlocked]);
 
+  const claimDailyChest = useCallback((): boolean => {
+    let claimed = false;
+    setProgress((prev) => {
+      const q = prev.dailyQuests;
+      if (!q || q.chestClaimed) return prev;
+      if (q.correctTotal < 8 || q.englishWords < 2 || q.visualGames < 2) return prev;
+      claimed = true;
+      const next: UserProgress = {
+        ...prev,
+        coins: prev.coins + 60,
+        xp: prev.xp + 50,
+        dailyQuests: { ...q, chestClaimed: true },
+      };
+      saveProgress(next);
+      return next;
+    });
+    return claimed;
+  }, []);
+
+  const recordSpeedScore = useCallback((scoreVal: number): boolean => {
+    let isNewRecord = false;
+    setProgress((prev) => {
+      if (scoreVal > (prev.bestSpeedScore ?? 0)) {
+        isNewRecord = true;
+        const next: UserProgress = { ...prev, bestSpeedScore: scoreVal };
+        saveProgress(next);
+        return next;
+      }
+      return prev;
+    });
+    return isNewRecord;
+  }, []);
+
+  const addCustomVoice = useCallback(
+    (clip: CustomVoiceClip) => {
+      updateProgress((prev) => ({
+        ...prev,
+        customVoices: [clip, ...(prev.customVoices ?? [])].slice(0, 3),
+      }));
+    },
+    [updateProgress]
+  );
+
+  const deleteCustomVoice = useCallback(
+    (clipId: string) => {
+      updateProgress((prev) => ({
+        ...prev,
+        customVoices: (prev.customVoices ?? []).filter((v) => v.id !== clipId),
+      }));
+    },
+    [updateProgress]
+  );
+
+  const importProgressData = useCallback(
+    (data: Partial<UserProgress>) => {
+      setProgress((prev) => {
+        const merged: UserProgress = {
+          ...DEFAULT_PROGRESS,
+          ...prev,
+          ...data,
+          preferences: {
+            ...DEFAULT_PROGRESS.preferences,
+            ...prev.preferences,
+            ...(data.preferences ?? {}),
+          },
+          topicStats: data.topicStats ?? prev.topicStats,
+          topicLevels: data.topicLevels ?? prev.topicLevels,
+          unlockedAvatars: Array.isArray(data.unlockedAvatars)
+            ? data.unlockedAvatars
+            : prev.unlockedAvatars,
+          unlockedBadges: Array.isArray(data.unlockedBadges)
+            ? data.unlockedBadges
+            : prev.unlockedBadges,
+          customVoices: Array.isArray(data.customVoices)
+            ? data.customVoices
+            : prev.customVoices,
+        };
+        saveProgress(merged);
+        return merged;
+      });
+    },
+    []
+  );
+
   const resetAllProgress = useCallback(() => {
     setProgress((prev) => {
       const fresh: UserProgress = {
@@ -372,6 +462,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     unlockAvatar,
     selectAvatar,
     unlockAllLevelsUpTo,
+    claimDailyChest,
+    recordSpeedScore,
+    addCustomVoice,
+    deleteCustomVoice,
+    importProgressData,
     resolveMistake,
     clearMistakes,
     incrementTraced,

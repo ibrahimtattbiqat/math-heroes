@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  Banknote,
   BookOpen,
   Clock,
   Divide,
@@ -12,10 +13,12 @@ import {
   Minus,
   PenLine,
   Pencil,
+  Pentagon,
   Percent,
   PieChart,
   Plus,
   PlusCircle,
+  Ruler,
   Scale,
   Shapes,
   Shuffle,
@@ -27,6 +30,9 @@ import {
 
 const ICON_MAP = {
   Shuffle,
+  Banknote,
+  Pentagon,
+  Ruler,
   Clock,
   Shapes,
   Languages,

@@ -12,7 +12,7 @@ import {
 } from './number-words';
 import { AGE_GROUPS } from './topics';
 import { getQuestionsPerGameLevel, mapGameLevelToDifficulty } from './rewards';
-import { AgeGroupId, BilingualText, DifficultyMode, DigitStyle, Lang, Question, TopicId } from './types';
+import { AgeGroupId, BilingualText, DifficultyMode, DigitStyle, Lang, Question, ShapeKind, TopicId } from './types';
 
 type Level = 1 | 2 | 3 | 4 | 5;
 
@@ -600,19 +600,27 @@ function genAddition(ageGroup: AgeGroupId, level: Level): Question {
   }
 
   const showVisual = ageGroup === 'explorers' && level <= 2 && a <= 9 && b <= 9;
+  const useNumberLine = ageGroup === 'explorers' && level <= 3 && sum <= 20 && b <= 8 && Math.random() < 0.45;
 
   return {
     id: uid(),
     topic: 'addition',
     ageGroup,
     level,
-    prompt: {
-      ar: 'احسب ناتج الجمع:',
-      en: 'Find the sum:',
-    },
+    prompt: useNumberLine
+      ? {
+          ar: 'ساعد الضفدع يقفز على خط الأعداد:',
+          en: 'Jump forward on the number line:',
+        }
+      : {
+          ar: 'احسب ناتج الجمع:',
+          en: 'Find the sum:',
+        },
     display: `${a} + ${b} = ?`,
     displayLtr: true,
-    visual: showVisual
+    visual: useNumberLine
+      ? { emoji: '🐸', count: a, mode: 'numberline', nlStart: a, nlDelta: b, nlMax: sum <= 12 ? 12 : 20 }
+      : showVisual
       ? { emoji: pick(COUNT_EMOJIS), count: a, operator: '+', secondCount: b }
       : undefined,
     inputKind: 'number',
@@ -693,19 +701,27 @@ function genSubtraction(ageGroup: AgeGroupId, level: Level): Question {
   }
 
   const showVisual = ageGroup === 'explorers' && level <= 2 && a <= 10 && b <= 9;
+  const useNumberLine = ageGroup === 'explorers' && level <= 3 && a <= 20 && b <= 8 && Math.random() < 0.45;
 
   return {
     id: uid(),
     topic: 'subtraction',
     ageGroup,
     level,
-    prompt: {
-      ar: 'احسب ناتج الطرح:',
-      en: 'Find the difference:',
-    },
+    prompt: useNumberLine
+      ? {
+          ar: 'اقفز للخلف على خط الأعداد:',
+          en: 'Jump back on the number line:',
+        }
+      : {
+          ar: 'احسب ناتج الطرح:',
+          en: 'Find the difference:',
+        },
     display: `${a} − ${b} = ?`,
     displayLtr: true,
-    visual: showVisual
+    visual: useNumberLine
+      ? { emoji: '🚀', count: a, mode: 'numberline', nlStart: a, nlDelta: -b, nlMax: a <= 12 ? 12 : 20 }
+      : showVisual
       ? { emoji: pick(COUNT_EMOJIS), count: a, operator: '-', crossed: b }
       : undefined,
     inputKind: 'number',
@@ -2868,6 +2884,254 @@ function genEnglishWords(ageGroup: AgeGroupId, level: Level, gameLevel?: number)
   };
 }
 
+const SHAPES_META: Array<{
+  shape: ShapeKind;
+  ar: string;
+  en: string;
+  sides: number;
+  corners: number;
+  color: string;
+}> = [
+  { shape: 'circle', ar: 'دائرة', en: 'Circle', sides: 0, corners: 0, color: '#38BDF8' },
+  { shape: 'triangle', ar: 'مثلث', en: 'Triangle', sides: 3, corners: 3, color: '#FB7185' },
+  { shape: 'square', ar: 'مربع', en: 'Square', sides: 4, corners: 4, color: '#34D399' },
+  { shape: 'rectangle', ar: 'مستطيل', en: 'Rectangle', sides: 4, corners: 4, color: '#FBBF24' },
+  { shape: 'pentagon', ar: 'خماسي', en: 'Pentagon', sides: 5, corners: 5, color: '#A78BFA' },
+  { shape: 'hexagon', ar: 'سداسي', en: 'Hexagon', sides: 6, corners: 6, color: '#2DD4BF' },
+  { shape: 'diamond', ar: 'معيّن', en: 'Diamond', sides: 4, corners: 4, color: '#FB923C' },
+  { shape: 'star', ar: 'نجمة', en: 'Star', sides: 10, corners: 5, color: '#FACC15' },
+];
+
+function genShapes(ageGroup: AgeGroupId, level: Level): Question {
+  const pool =
+    level <= 1
+      ? SHAPES_META.slice(0, 4)
+      : level === 2
+      ? SHAPES_META.slice(0, 6)
+      : SHAPES_META;
+  const chosen = pick(pool);
+  const askSides = level >= 2 && chosen.shape !== 'star' && Math.random() < 0.45;
+
+  if (askSides) {
+    const askCorners = Math.random() < 0.4 && chosen.corners > 0;
+    const targetVal = askCorners ? chosen.corners : chosen.sides;
+    return {
+      id: uid(),
+      topic: 'shapes',
+      ageGroup,
+      level,
+      speakText: chosen.en,
+      speakLang: 'en',
+      prompt: askCorners
+        ? {
+            ar: `كم عدد الزوايا (الأركان) في هذا الشكل (${chosen.ar})؟`,
+            en: `How many corners does a ${chosen.en} have?`,
+          }
+        : {
+            ar: `كم عدد الأضلاع في هذا الشكل (${chosen.ar})؟`,
+            en: `How many sides does a ${chosen.en} have?`,
+          },
+      display: '?',
+      visual: { emoji: '🔺', count: targetVal, mode: 'shape', shape: chosen.shape, shapeColor: chosen.color },
+      inputKind: 'number',
+      answer: String(targetVal),
+      answerDisplay: { ar: String(targetVal), en: String(targetVal) },
+      choices: makeNumberChoices(targetVal, 2, false),
+      hint: {
+        ar: chosen.sides === 0 ? 'الدائرة مستديرة وليس لها أضلاع مستقيمة!' : 'عدّ الخطوط المستقيمة حول الشكل.',
+        en: chosen.sides === 0 ? 'A circle is round with no straight sides!' : 'Count each straight edge around the shape.',
+      },
+      explanation: {
+        ar: `${chosen.ar} (${chosen.en}) له ${targetVal} ${askCorners ? 'زوايا' : 'أضلاع'}.`,
+        en: `A ${chosen.en} has ${targetVal} ${askCorners ? 'corners' : 'sides'}.`,
+      },
+    };
+  }
+
+  const distractors = shuffle(SHAPES_META.filter((s) => s.shape !== chosen.shape)).slice(0, 3);
+  const options = shuffle([chosen, ...distractors]);
+
+  return {
+    id: uid(),
+    topic: 'shapes',
+    ageGroup,
+    level,
+    speakText: chosen.en,
+    speakLang: 'en',
+    prompt: {
+      ar: 'ما اسم هذا الشكل الهندسي؟',
+      en: 'What shape is this?',
+    },
+    display: '?',
+    visual: { emoji: '🔷', count: 1, mode: 'shape', shape: chosen.shape, shapeColor: chosen.color },
+    inputKind: 'symbol',
+    answer: chosen.shape,
+    answerDisplay: { ar: `${chosen.ar} (${chosen.en})`, en: chosen.en },
+    choices: options.map((o) => ({
+      value: o.shape,
+      label: { ar: o.ar, en: o.en },
+    })),
+    hint: {
+      ar: chosen.sides === 0 ? 'إنه شكل مستدير يشبه الكرة!' : `عدّ الأضلاع: له ${chosen.sides} أضلاع.`,
+      en: chosen.sides === 0 ? 'It is round like a ball!' : `Count the edges: it has ${chosen.sides} sides.`,
+    },
+    explanation: {
+      ar: `هذا الشكل هو ${chosen.ar} (${chosen.en})!`,
+      en: `This shape is a ${chosen.en}!`,
+    },
+  };
+}
+
+function genMoney(ageGroup: AgeGroupId, level: Level): Question {
+  const mode = level >= 2 && Math.random() < 0.35 ? 'change' : 'sum';
+
+  if (mode === 'change') {
+    const bills = level <= 2 ? [10] : level === 3 ? [20] : [50, 20];
+    const paid = bills.reduce((a, b) => a + b, 0);
+    const items = [
+      { ar: 'آيس كريم', en: 'ice cream', emoji: '🍦' },
+      { ar: 'لعبة صغيرة', en: 'toy car', emoji: '🚗' },
+      { ar: 'قصة جميلة', en: 'story book', emoji: '📘' },
+      { ar: 'علبة عصير', en: 'juice box', emoji: '🧃' },
+      { ar: 'بالونة', en: 'balloon', emoji: '🎈' },
+      { ar: 'كرة', en: 'ball', emoji: '⚽' },
+    ];
+    const item = pick(items);
+    const price = randInt(2, Math.max(4, paid - 2));
+    const change = paid - price;
+    return {
+      id: uid(),
+      topic: 'money',
+      ageGroup,
+      level,
+      prompt: {
+        ar: `معك ${paid} جنيه واشتريت ${item.ar} ${item.emoji} بسعر ${price} جنيه. كم الباقي؟`,
+        en: `You have ${paid} EGP and buy a ${item.en} ${item.emoji} for ${price} EGP. What is the change?`,
+      },
+      display: `${paid} − ${price} = ?`,
+      displayLtr: true,
+      visual: { emoji: item.emoji, count: paid, mode: 'money', bills },
+      inputKind: 'number',
+      answer: String(change),
+      answerDisplay: { ar: `${change} جنيه`, en: `${change} EGP` },
+      choices: makeNumberChoices(change, Math.max(2, Math.round(paid * 0.15))),
+      hint: { ar: `اطرح سعر ${item.ar} من ${paid}.`, en: `Subtract ${price} from ${paid}.` },
+      explanation: { ar: `${paid} − ${price} = ${change} جنيه`, en: `${paid} − ${price} = ${change} EGP` },
+    };
+  }
+
+  const billPool =
+    level === 1
+      ? [1, 1, 5]
+      : level === 2
+      ? [1, 5, 10]
+      : level === 3
+      ? [5, 10, 20]
+      : [5, 10, 20, 50];
+  const countBills = level === 1 ? randInt(2, 3) : randInt(2, 4);
+  const bills = Array.from({ length: countBills }).map(() => pick(billPool)).sort((a, b) => b - a);
+  const total = bills.reduce((a, b) => a + b, 0);
+
+  return {
+    id: uid(),
+    topic: 'money',
+    ageGroup,
+    level,
+    prompt: {
+      ar: 'احسب مجموع النقود بالجنيه:',
+      en: 'Count the total money (EGP):',
+    },
+    display: '? EGP',
+    displayLtr: true,
+    visual: { emoji: '💰', count: total, mode: 'money', bills },
+    inputKind: 'number',
+    answer: String(total),
+    answerDisplay: { ar: `${total} جنيه`, en: `${total} EGP` },
+    choices: makeNumberChoices(total, Math.max(2, Math.round(total * 0.15))),
+    hint: {
+      ar: 'ابدأ بأكبر ورقة ثم اجمع باقي النقود عليها.',
+      en: 'Start with the biggest bill and add the rest.',
+    },
+    explanation: {
+      ar: `${bills.join(' + ')} = ${total} جنيه`,
+      en: `${bills.join(' + ')} = ${total} EGP`,
+    },
+  };
+}
+
+function genMeasurement(ageGroup: AgeGroupId, level: Level): Question {
+  const kind = pick(['length', 'height', 'weight'] as const);
+  const colors = ['#6366F1', '#10B981', '#F59E0B', '#F43F5E'];
+  const labels = ['A', 'B', 'C'];
+  const askMax = Math.random() < 0.55;
+
+  // Pick 3 distinct values cleanly
+  const pool = shuffle([25, 42, 60, 78, 95, 110]);
+  const vals = pool.slice(0, level <= 1 ? 2 : 3);
+  const itemEmoji = kind === 'length' ? '📏' : kind === 'height' ? '🦒' : '⚖️';
+  const items = vals.map((v, i) => ({
+    label: labels[i],
+    value: v,
+    color: colors[i],
+    emoji: itemEmoji,
+  }));
+
+  const targetItem = items.reduce((best, cur) =>
+    askMax ? (cur.value > best.value ? cur : best) : cur.value < best.value ? cur : best
+  );
+
+  const promptAr =
+    kind === 'length'
+      ? askMax
+        ? 'أي شريط هو الأطول؟'
+        : 'أي شريط هو الأقصر؟'
+      : kind === 'height'
+      ? askMax
+        ? 'أي برج هو الأعلى؟'
+        : 'أي برج هو الأقصر؟'
+      : askMax
+      ? 'أي صندوق هو الأثقل؟'
+      : 'أي صندوق هو الأخف؟';
+
+  const promptEn =
+    kind === 'length'
+      ? askMax
+        ? 'Which strip is the LONGEST?'
+        : 'Which strip is the SHORTEST?'
+      : kind === 'height'
+      ? askMax
+        ? 'Which tower is the TALLEST?'
+        : 'Which tower is the SHORTEST?'
+      : askMax
+      ? 'Which box is the HEAVIEST?'
+      : 'Which box is the LIGHTEST?';
+
+  return {
+    id: uid(),
+    topic: 'measurement',
+    ageGroup,
+    level,
+    prompt: { ar: promptAr, en: promptEn },
+    display: '?',
+    visual: { emoji: itemEmoji, count: items.length, mode: 'measure', measureKind: kind, measureItems: items },
+    inputKind: 'symbol',
+    answer: targetItem.label,
+    answerDisplay: { ar: targetItem.label, en: targetItem.label },
+    choices: items.map((it) => ({
+      value: it.label,
+      label: { ar: it.label, en: it.label },
+    })),
+    hint: {
+      ar: askMax ? 'انظر إلى أطول/أكبر شريط في الصورة.' : 'انظر إلى أقصر/أصغر شريط في الصورة.',
+      en: askMax ? 'Look for the longest bar!' : 'Look for the shortest bar!',
+    },
+    explanation: {
+      ar: `الإجابة الصحيحة هي (${targetItem.label})!`,
+      en: `The correct answer is ${targetItem.label}!`,
+    },
+  };
+}
+
 export function generateQuestion(
   ageGroup: AgeGroupId,
   topic: TopicId,
@@ -2895,6 +3159,12 @@ export function generateQuestion(
       return genOddEven(ageGroup, level);
     case 'clock_time':
       return genClockTime(ageGroup, level);
+    case 'shapes':
+      return genShapes(ageGroup, level);
+    case 'money':
+      return genMoney(ageGroup, level);
+    case 'measurement':
+      return genMeasurement(ageGroup, level);
     case 'number_to_words':
       return genNumberToWords(ageGroup, level);
     case 'words_to_number':
@@ -2942,6 +3212,9 @@ function inferAgeGroupForTopic(topic: TopicId, gameLevel: number): AgeGroupId {
     topic === 'count_objects' ||
     topic === 'odd_even' ||
     topic === 'clock_time' ||
+    topic === 'shapes' ||
+    topic === 'money' ||
+    topic === 'measurement' ||
     topic === 'write_digit' ||
     topic === 'write_1_100' ||
     topic === 'english_words'
@@ -2978,10 +3251,10 @@ export function generateGameLevelSession(topic: TopicId, gameLevel: number): Que
 
   const mixedPool: Array<Exclude<TopicId, 'mixed'>> =
     gl <= 15
-      ? ['write_1_100', 'english_words', 'count_objects', 'addition', 'subtraction', 'compare', 'odd_even', 'clock_time', 'sequence']
+      ? ['write_1_100', 'english_words', 'count_objects', 'addition', 'subtraction', 'shapes', 'money', 'measurement', 'compare', 'odd_even', 'clock_time', 'sequence']
       : gl <= 30
-      ? ['write_1_100', 'english_words', 'number_to_words', 'words_to_number', 'addition', 'subtraction', 'multiplication', 'division', 'compare', 'place_value', 'sequence', 'word_problems']
-      : ['english_words', 'number_to_words', 'multiplication', 'division', 'fractions', 'decimals', 'integers', 'order_of_ops', 'percentages', 'powers_roots', 'algebra', 'word_problems'];
+      ? ['write_1_100', 'english_words', 'number_to_words', 'words_to_number', 'addition', 'subtraction', 'shapes', 'money', 'multiplication', 'division', 'compare', 'place_value', 'sequence', 'word_problems']
+      : ['english_words', 'number_to_words', 'money', 'multiplication', 'division', 'fractions', 'decimals', 'integers', 'order_of_ops', 'percentages', 'powers_roots', 'algebra', 'word_problems'];
 
   let cycle = shuffle([...mixedPool]);
   let lastTopic: string | null = null;

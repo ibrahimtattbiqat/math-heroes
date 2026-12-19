@@ -29,6 +29,12 @@ import {
 import { useApp } from '@/components/AppProvider';
 import { CelebrationOverlay } from '@/components/CelebrationOverlay';
 import { ClockFace } from '@/components/ClockFace';
+import {
+  MeasureVisual,
+  MoneyVisual,
+  NumberLineVisual,
+  ShapeVisual,
+} from '@/components/MathVisuals';
 import { NumericKeypad } from '@/components/NumericKeypad';
 import { ScratchpadDrawer } from '@/components/ScratchpadDrawer';
 import { TopicIcon } from '@/components/TopicIcon';
@@ -49,15 +55,62 @@ import {
   generateSession,
   getLocalizedDisplay,
 } from '@/lib/math-engine';
-import { TOTAL_GAME_LEVELS, isTreasureLevel } from '@/lib/rewards';
+import { TOTAL_GAME_LEVELS, getAvatarById, isTreasureLevel } from '@/lib/rewards';
 import { AGE_GROUPS, GAME_WORLD_IDS, TOPICS } from '@/lib/topics';
 import { AgeGroupId, AnswerMode, DifficultyMode, Question, TopicId } from '@/lib/types';
 
 type Phase = 'setup' | 'playing' | 'summary';
 
-function VisualAid({ question, digits }: { question: Question; digits: 'western' | 'arabic' }) {
+function VisualAid({
+  question,
+  digits,
+  lang,
+}: {
+  question: Question;
+  digits: 'western' | 'arabic';
+  lang: 'ar' | 'en';
+}) {
   if (!question.visual) return null;
-  const { emoji, count, operator, secondCount, crossed, mode, hour, minute } = question.visual;
+  const {
+    emoji,
+    count,
+    operator,
+    secondCount,
+    crossed,
+    mode,
+    hour,
+    minute,
+    nlStart,
+    nlDelta,
+    nlMax,
+    shape,
+    shapeColor,
+    bills,
+    measureItems,
+  } = question.visual;
+
+  if (mode === 'numberline' && nlStart !== undefined && nlDelta !== undefined) {
+    return (
+      <NumberLineVisual
+        start={nlStart}
+        delta={nlDelta}
+        max={nlMax ?? 20}
+        digits={digits}
+      />
+    );
+  }
+
+  if (mode === 'shape' && shape) {
+    return <ShapeVisual shape={shape} color={shapeColor} size={96} />;
+  }
+
+  if (mode === 'money' && bills && bills.length > 0) {
+    return <MoneyVisual bills={bills} digits={digits} lang={lang} />;
+  }
+
+  if (mode === 'measure' && measureItems && measureItems.length > 0) {
+    return <MeasureVisual items={measureItems} />;
+  }
 
   if (mode === 'clock' && hour !== undefined && minute !== undefined) {
     return (
@@ -208,11 +261,20 @@ function PracticeContent() {
     updatePreferences,
     recordAnswer,
     recordSession,
+    recordSpeedScore,
     resolveMistake,
     setFocusMode,
   } = useApp();
 
   const [phase, setPhase] = useState<Phase>('setup');
+  const [isSpeedMode, setIsSpeedMode] = useState(false);
+  const [secondsLeft, setSecondsLeft] = useState(60);
+  const [newSpeedRecord, setNewSpeedRecord] = useState(false);
+  const activeAvatar = getAvatarById(progress.preferences.activeAvatar);
+  const customVoiceUrls = useMemo(
+    () => (progress.customVoices ?? []).map((v) => v.dataUrl),
+    [progress.customVoices]
+  );
 
   // Distraction-free full focus mode: hide global header & bottom nav while playing/celebrating!
   useEffect(() => {
@@ -437,9 +499,24 @@ function PracticeContent() {
     const levelParam = searchParams.get('level');
     const ageParam = searchParams.get('age') as AgeGroupId | null;
     const topicParam = searchParams.get('topic') as TopicId | null;
-    const modeParam = searchParams.get('mode') as DifficultyMode | null;
+    const modeParam = searchParams.get('mode') as DifficultyMode | 'speed' | null;
     const countParam = searchParams.get('count');
     const autostart = searchParams.get('autostart') === '1' || (ageParam && topicParam && modeParam);
+
+    if (modeParam === 'speed') {
+      autoStartedRef.current = true;
+      setIsSpeedMode(true);
+      setSecondsLeft(60);
+      setNewSpeedRecord(false);
+      setSelectedTopic(topicParam && TOPICS[topicParam] ? topicParam : 'mixed');
+      startSession({
+        age: 'explorers',
+        topic: topicParam && TOPICS[topicParam] ? topicParam : 'mixed',
+        mode: 'progressive',
+        count: 0,
+      });
+      return;
+    }
 
     const effAge: AgeGroupId =
       ageParam && AGE_GROUPS[ageParam] ? ageParam : savedAge;
@@ -508,7 +585,7 @@ function PracticeContent() {
         setCheerPhrase(phrase);
         setCheerBig(nextStreak >= 3);
         setCheerKey((k) => k + 1);
-        playCorrectSound(sound, nextStreak, lang, phrase);
+        playCorrectSound(sound, nextStreak, lang, phrase, customVoiceUrls);
         if (isReviewMode && reviewMistakeIds[index]) {
           resolveMistake(reviewMistakeIds[index]);
         }
@@ -538,7 +615,7 @@ function PracticeContent() {
       setCheerPhrase(phrase);
       setCheerBig(false);
       setCheerKey((k) => k + 1);
-      playCorrectSound(sound, 1, lang, phrase);
+      playCorrectSound(sound, 1, lang, phrase, customVoiceUrls);
     } else {
       playWrongSound(sound);
     }
@@ -547,13 +624,18 @@ function PracticeContent() {
   const finishSession = useCallback(() => {
     const totalDone = Math.max(1, isEndless ? answeredCount : questions.length);
     const durationSec = Math.max(1, Math.round((Date.now() - startTime) / 1000));
+    if (isSpeedMode) {
+      setNewSpeedRecord(recordSpeedScore(score));
+    } else {
+      setNewSpeedRecord(false);
+    }
     const res = recordSession({
       ageGroup: selectedAge,
       topic: selectedTopic,
       score,
       total: totalDone,
       durationSec,
-      gameLevel: activeGameLevel ?? undefined,
+      gameLevel: isSpeedMode ? undefined : activeGameLevel ?? undefined,
     });
     setSummaryData({
       starsEarned: res.starsEarned,
@@ -580,7 +662,18 @@ function PracticeContent() {
       spread: 90,
       origin: { y: 0.6 },
     });
-  }, [isEndless, answeredCount, questions.length, startTime, recordSession, selectedAge, selectedTopic, score, sound, lang, activeGameLevel, firstName, digits]);
+  }, [isEndless, isSpeedMode, recordSpeedScore, answeredCount, questions.length, startTime, recordSession, selectedAge, selectedTopic, score, sound, lang, activeGameLevel, firstName, digits]);
+
+  // 60-Second Speed Challenge countdown
+  useEffect(() => {
+    if (!isSpeedMode || phase !== 'playing') return;
+    if (secondsLeft <= 0) {
+      finishSession();
+      return;
+    }
+    const t = window.setTimeout(() => setSecondsLeft((s) => s - 1), 1000);
+    return () => window.clearTimeout(t);
+  }, [isSpeedMode, phase, secondsLeft, finishSession]);
 
   const handleNext = () => {
     playTapSound(sound);
@@ -913,6 +1006,11 @@ function PracticeContent() {
 
           <div>
             <h1 className="text-2xl font-black text-slate-900">{headline}</h1>
+            {isSpeedMode && newSpeedRecord && (
+              <div className="mt-1 inline-flex items-center gap-1 rounded-full bg-sunny-100 border border-sunny-300 px-3 py-0.5 text-xs font-black text-amber-700">
+                🏆 {lang === 'ar' ? 'رقم قياسي جديد!' : 'New Speed Record!'}
+              </div>
+            )}
             <p className="text-sm font-semibold text-slate-500 mt-1">
               {isReviewMode
                 ? lang === 'ar'
@@ -1075,9 +1173,15 @@ function PracticeContent() {
         </div>
 
         <div className="shrink-0 rounded-xl bg-white border border-slate-200 px-2.5 py-1.5 text-xs font-extrabold text-slate-700 shadow-sm">
-          {isEndless
-            ? `${formatDigits(index + 1, digits)} / ∞`
-            : `${formatDigits(index + 1, digits)}/${formatDigits(questions.length, digits)}`}
+          {isSpeedMode ? (
+            <span className={secondsLeft <= 10 ? 'text-coral-600 animate-pulse' : 'text-brand-700'}>
+              ⏱ {formatDigits(secondsLeft, digits)}s • {formatDigits(score, digits)}
+            </span>
+          ) : isEndless ? (
+            `${formatDigits(index + 1, digits)} / ∞`
+          ) : (
+            `${formatDigits(index + 1, digits)}/${formatDigits(questions.length, digits)}`
+          )}
         </div>
 
         <button
@@ -1104,11 +1208,24 @@ function PracticeContent() {
       <div className="math-card p-3.5 sm:p-5">
         {/* Topic + Level Quick Switcher + Streak Row */}
         <div className="flex items-center justify-between gap-2 mb-2">
-          <div
-            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-extrabold ${topicMeta.softBg} ${topicMeta.textColor}`}
-          >
-            <TopicIcon name={topicMeta.icon} className="h-3 w-3" />
-            <span>{topicMeta.shortName[lang]}</span>
+          <div className="flex items-center gap-1.5">
+            <span
+              className={`text-xl leading-none select-none inline-block transition-transform ${
+                answered && isCorrect
+                  ? 'animate-wiggle scale-125'
+                  : answered && !isCorrect
+                  ? 'opacity-80'
+                  : ''
+              }`}
+            >
+              {activeAvatar.emoji}
+            </span>
+            <div
+              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-extrabold ${topicMeta.softBg} ${topicMeta.textColor}`}
+            >
+              <TopicIcon name={topicMeta.icon} className="h-3 w-3" />
+              <span>{topicMeta.shortName[lang]}</span>
+            </div>
           </div>
 
           <div className="flex items-center gap-1.5">
@@ -1162,9 +1279,12 @@ function PracticeContent() {
           {currentQuestion.prompt[lang]}
         </p>
 
-        {/* Big Focal Question Expression (hidden for pure clock/count visual questions so there's zero clutter!) */}
+        {/* Big Focal Question Expression (hidden for pure visual questions so there's zero clutter!) */}
         {currentQuestion.visual?.mode !== 'clock' &&
-          currentQuestion.visual?.mode !== 'count' && (
+          currentQuestion.visual?.mode !== 'count' &&
+          currentQuestion.visual?.mode !== 'shape' &&
+          currentQuestion.visual?.mode !== 'measure' &&
+          currentQuestion.visual?.mode !== 'money' && (
             <div
               dir={currentQuestion.displayLtr ? 'ltr' : lang === 'ar' ? 'rtl' : 'ltr'}
               className={`mt-2 rounded-2xl bg-slate-50 border border-slate-100 px-2.5 py-3 sm:py-4 text-center font-black text-slate-900 select-text ${
@@ -1183,8 +1303,8 @@ function PracticeContent() {
           </p>
         )}
 
-        {/* Compact Visual Emoji Helper & Clock Face for young kids */}
-        <VisualAid question={currentQuestion} digits={digits} />
+        {/* Compact Visual Emoji Helper, Number Line, Shapes, Money & Clock */}
+        <VisualAid question={currentQuestion} digits={digits} lang={lang} />
 
         {/* Compact Toolbar: Listen 🔊, Hint, Scratchpad & Keyboard Toggle */}
         <div className="mt-2 flex items-center justify-center gap-1.5 flex-wrap">
