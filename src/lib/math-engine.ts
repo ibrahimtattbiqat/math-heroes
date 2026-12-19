@@ -390,7 +390,116 @@ function genAddition(ageGroup: AgeGroupId, level: Level): Question {
   }
 
   const sum = a + b;
-  const variant = level >= 2 ? pick(['normal', 'normal', 'normal', 'missing', 'triple'] as const) : 'normal';
+  const variant =
+    level >= 3
+      ? pick(['normal', 'normal', 'missing', 'triple', 'make100', 'balance'] as const)
+      : level === 2
+      ? pick(['normal', 'normal', 'missing', 'make10', 'double'] as const)
+      : pick(['normal', 'normal', 'double'] as const);
+
+  if (variant === 'make10') {
+    const first = randInt(1, 9);
+    const ans = 10 - first;
+    return {
+      id: uid(),
+      topic: 'addition',
+      ageGroup,
+      level,
+      prompt: { ar: 'صديق العشرة: كم نضيف لنصل إلى 10؟', en: 'Make 10! What number completes ten?' },
+      display: `${first} + ? = 10`,
+      displayLtr: true,
+      inputKind: 'number',
+      answer: String(ans),
+      answerDisplay: { ar: String(ans), en: String(ans) },
+      choices: makeNumberChoices(ans, 2),
+      hint: { ar: `عدّ من ${first} حتى تصل إلى 10.`, en: `Count up from ${first} to 10.` },
+      explanation: { ar: `${first} + ${ans} = 10`, en: `${first} + ${ans} = 10` },
+      worksheetSpace: 'short',
+    };
+  }
+
+  if (variant === 'make100') {
+    const first = randInt(1, 9) * 10 + (level >= 4 ? randInt(1, 9) : 0);
+    const ans = 100 - first;
+    return {
+      id: uid(),
+      topic: 'addition',
+      ageGroup,
+      level,
+      prompt: { ar: 'صديق المائة: كم نضيف لنصل إلى 100؟', en: 'Make 100! Fill in the blank:' },
+      display: `${first} + ? = 100`,
+      displayLtr: true,
+      inputKind: 'number',
+      answer: String(ans),
+      answerDisplay: { ar: String(ans), en: String(ans) },
+      choices: makeNumberChoices(ans, 10),
+      hint: { ar: `احسب 100 − ${first}.`, en: `Compute 100 − ${first}.` },
+      explanation: { ar: `${first} + ${ans} = 100`, en: `${first} + ${ans} = 100` },
+      worksheetSpace: 'short',
+    };
+  }
+
+  if (variant === 'double') {
+    const n = randInt(2, ageGroup === 'explorers' ? 12 : 35);
+    const isNear = Math.random() < 0.5;
+    const second = isNear ? n + 1 : n;
+    const ans = n + second;
+    return {
+      id: uid(),
+      topic: 'addition',
+      ageGroup,
+      level,
+      prompt: {
+        ar: isNear ? 'حيلة الضعف + 1! احسب بسرعة:' : 'ضعف العدد! احسب بسرعة:',
+        en: isNear ? 'Near-doubles trick! Solve fast:' : 'Doubles! Add fast:',
+      },
+      display: `${n} + ${second} = ?`,
+      displayLtr: true,
+      inputKind: 'number',
+      answer: String(ans),
+      answerDisplay: { ar: String(ans), en: String(ans) },
+      choices: makeNumberChoices(ans, 2),
+      hint: {
+        ar: isNear ? `ضعف ${n} هو ${n * 2}، ثم أضف 1!` : `ضعف ${n} يعني ${n} مرتين.`,
+        en: isNear ? `Double ${n} is ${n * 2}, then add 1!` : `Double ${n} means two groups of ${n}.`,
+      },
+      explanation: {
+        ar: isNear ? `${n} + ${n} = ${n * 2}، ثم + 1 = ${ans}` : `${n} + ${n} = ${ans}`,
+        en: isNear ? `${n} + ${n} = ${n * 2}, plus 1 = ${ans}` : `${n} + ${n} = ${ans}`,
+      },
+      worksheetSpace: 'short',
+    };
+  }
+
+  if (variant === 'balance') {
+    const x1 = randInt(3, 18);
+    const x2 = randInt(3, 18);
+    const total = x1 + x2;
+    const y1 = randInt(1, Math.max(2, total - 2));
+    const ans = total - y1;
+    return {
+      id: uid(),
+      topic: 'addition',
+      ageGroup,
+      level,
+      prompt: { ar: 'وازن المعادلة! ما الرقم الناقص؟', en: 'Balance the scale! Find the missing number:' },
+      display: `${x1} + ${x2} = ${y1} + ?`,
+      displayLtr: true,
+      inputKind: 'number',
+      answer: String(ans),
+      answerDisplay: { ar: String(ans), en: String(ans) },
+      choices: makeNumberChoices(ans, 3),
+      hint: {
+        ar: `احسب الطرف الأيسر أولاً (${total}) ثم اطرح ${y1}.`,
+        en: `Find the left side (${total}), then subtract ${y1}.`,
+      },
+      explanation: {
+        ar: `${x1} + ${x2} = ${total}، إذن ? = ${total} − ${y1} = ${ans}`,
+        en: `${x1} + ${x2} = ${total}, so ? = ${total} − ${y1} = ${ans}`,
+      },
+      worksheetSpace: 'short',
+    };
+  }
 
   if (variant === 'triple') {
     const c =
@@ -721,12 +830,13 @@ function genCompare(ageGroup: AgeGroupId, level: Level): Question {
   let rightVal = 0;
 
   if (ageGroup === 'explorers') {
-    if (level >= 3 && Math.random() < 0.4) {
+    if (level >= 3 && Math.random() < 0.45) {
       const a = randInt(2, 12 + level * 3);
       const b = randInt(2, 10 + level * 2);
-      leftVal = a + b;
+      const isSub = Math.random() < 0.4 && a > b;
+      leftVal = isSub ? a - b : a + b;
       rightVal = Math.random() < 0.2 ? leftVal : randInt(Math.max(1, leftVal - 6), leftVal + 6);
-      leftText = `${a} + ${b}`;
+      leftText = isSub ? `${a} − ${b}` : `${a} + ${b}`;
       rightText = String(rightVal);
     } else {
       const max = level === 1 ? 10 : level === 2 ? 25 : level === 3 ? 60 : level === 4 ? 120 : 250;
@@ -737,8 +847,22 @@ function genCompare(ageGroup: AgeGroupId, level: Level): Question {
       rightText = String(rightVal);
     }
   } else {
-    const useExpr = level >= 2;
-    if (useExpr) {
+    const mode = level >= 3 ? pick(['expr', 'fractions', 'negatives'] as const) : level >= 2 ? 'expr' : 'plain';
+    if (mode === 'fractions') {
+      const d1 = pick([2, 3, 4, 5, 6, 8]);
+      const d2 = pick([2, 3, 4, 5, 6, 8]);
+      const n1 = randInt(1, d1 - 1);
+      const n2 = randInt(1, d2 - 1);
+      leftVal = n1 / d1;
+      rightVal = n2 / d2;
+      leftText = `${n1}/${d1}`;
+      rightText = `${n2}/${d2}`;
+    } else if (mode === 'negatives' && ageGroup === 'masters') {
+      leftVal = -randInt(1, 25);
+      rightVal = Math.random() < 0.15 ? leftVal : -randInt(1, 25);
+      leftText = String(leftVal);
+      rightText = String(rightVal);
+    } else if (mode === 'expr') {
       const a = randInt(2, 10 + level * 2);
       const b = randInt(2, 9);
       const c = randInt(2, 10 + level * 2);
@@ -789,17 +913,34 @@ function genCompare(ageGroup: AgeGroupId, level: Level): Question {
 }
 
 function genSequence(ageGroup: AgeGroupId, level: Level): Question {
-  const isGeometric = ageGroup === 'masters' && level >= 3 && Math.random() < 0.45;
+  const mode =
+    ageGroup === 'masters' && level >= 3
+      ? pick(['arith', 'geo', 'squares', 'growing'] as const)
+      : ageGroup === 'champions' && level >= 3
+      ? pick(['arith', 'arith', 'growing', 'squares'] as const)
+      : 'arith';
   let seq: number[] = [];
   let stepDescAr = '';
   let stepDescEn = '';
 
-  if (isGeometric) {
+  if (mode === 'geo') {
     const start = randInt(1, 5);
     const ratio = pick([2, 3]);
     seq = [0, 1, 2, 3, 4].map((i) => start * Math.pow(ratio, i));
     stepDescAr = `كل رقم = الرقم السابق × ${ratio}`;
     stepDescEn = `Each term multiplies the previous by ${ratio}`;
+  } else if (mode === 'squares') {
+    const offset = randInt(1, 5);
+    seq = [0, 1, 2, 3, 4].map((i) => (offset + i) * (offset + i));
+    stepDescAr = 'متتالية مربعات الأعداد (n²)';
+    stepDescEn = 'Sequence of square numbers (n²)';
+  } else if (mode === 'growing') {
+    const start = randInt(1, 6);
+    const vals = [start];
+    for (let i = 1; i < 5; i++) vals.push(vals[i - 1] + i + 1);
+    seq = vals;
+    stepDescAr = 'الفروق تزيد بمقدار +1 كل مرة (+2، +3، +4، +5)';
+    stepDescEn = 'Differences grow by +1 each step (+2, +3, +4, +5)';
   } else {
     const stepChoices =
       ageGroup === 'explorers'
@@ -1371,16 +1512,30 @@ function genOrderOfOps(ageGroup: AgeGroupId, level: Level): Question {
     const a = randInt(2, 12);
     const b = randInt(2, 9);
     const c = randInt(2, 8);
-    if (Math.random() < 0.5) {
+    const pattern = pick(['addMul', 'parenMul', 'subMul', 'divAdd'] as const);
+    if (pattern === 'addMul') {
       ans = a + b * c;
       expr = `${a} + ${b} × ${c}`;
       stepAr = `نضرب أولاً: ${b} × ${c} = ${b * c}، ثم نجمع: ${a} + ${b * c} = ${ans}`;
       stepEn = `Multiply first: ${b} × ${c} = ${b * c}, then add: ${a} + ${b * c} = ${ans}`;
-    } else {
+    } else if (pattern === 'parenMul') {
       ans = (a + b) * c;
       expr = `(${a} + ${b}) × ${c}`;
       stepAr = `نحسب ما داخل القوس أولاً: ${a} + ${b} = ${a + b}، ثم نضرب: ${a + b} × ${c} = ${ans}`;
       stepEn = `Parentheses first: ${a} + ${b} = ${a + b}, then multiply: ${a + b} × ${c} = ${ans}`;
+    } else if (pattern === 'subMul') {
+      const big = b * c + randInt(2, 15);
+      ans = big - b * c;
+      expr = `${big} − ${b} × ${c}`;
+      stepAr = `نضرب أولاً: ${b} × ${c} = ${b * c}، ثم نطرح: ${big} − ${b * c} = ${ans}`;
+      stepEn = `Multiply first: ${b} × ${c} = ${b * c}, then subtract: ${big} − ${b * c} = ${ans}`;
+    } else {
+      const q = randInt(2, 9);
+      const d = randInt(2, 8);
+      ans = q + c;
+      expr = `${q * d} ÷ ${d} + ${c}`;
+      stepAr = `نقسم أولاً: ${q * d} ÷ ${d} = ${q}، ثم نجمع: ${q} + ${c} = ${ans}`;
+      stepEn = `Divide first: ${q * d} ÷ ${d} = ${q}, then add: ${q} + ${c} = ${ans}`;
     }
   } else {
     const a = randInt(2, 6);
@@ -1430,7 +1585,39 @@ function genPercentages(ageGroup: AgeGroupId, level: Level): Question {
   // Choose base so result is a clean integer
   const multiplier = p % 25 === 0 ? 4 : p % 10 === 0 ? 10 : 20;
   const base = multiplier * randInt(2, 12 + level * 2);
-  const ans = (p * base) / 100;
+  const part = (p * base) / 100;
+
+  if (level >= 3 && Math.random() < 0.3) {
+    const inc = Math.random() < 0.5;
+    const ans = inc ? base + part : base - part;
+    return {
+      id: uid(),
+      topic: 'percentages',
+      ageGroup,
+      level,
+      prompt: {
+        ar: inc ? `زد العدد ${base} بنسبة ${p}%:` : `أنقص العدد ${base} بنسبة ${p}%:`,
+        en: inc ? `Increase ${base} by ${p}%:` : `Decrease ${base} by ${p}%:`,
+      },
+      display: `${base} ${inc ? '+' : '−'} ${p}% = ?`,
+      displayLtr: true,
+      inputKind: 'number',
+      answer: String(ans),
+      answerDisplay: { ar: String(ans), en: String(ans) },
+      choices: makeNumberChoices(ans, Math.max(5, Math.round(part * 0.4))),
+      hint: {
+        ar: `احسب ${p}% من ${base} (= ${part}) ثم ${inc ? 'أضفه إلى' : 'اطرحه من'} ${base}.`,
+        en: `Find ${p}% of ${base} (= ${part}), then ${inc ? 'add to' : 'subtract from'} ${base}.`,
+      },
+      explanation: {
+        ar: `${p}% من ${base} = ${part}، إذن ${base} ${inc ? '+' : '−'} ${part} = ${ans}`,
+        en: `${p}% of ${base} = ${part}, so ${base} ${inc ? '+' : '−'} ${part} = ${ans}`,
+      },
+      worksheetSpace: 'short',
+    };
+  }
+
+  const ans = part;
 
   return {
     id: uid(),
@@ -1461,7 +1648,54 @@ function genPercentages(ageGroup: AgeGroupId, level: Level): Question {
 }
 
 function genPowersRoots(ageGroup: AgeGroupId, level: Level): Question {
-  const kind = level <= 2 ? pick(['square', 'sqrt']) : pick(['square', 'cube', 'sqrt']);
+  const kind =
+    level <= 2
+      ? pick(['square', 'sqrt'])
+      : pick(['square', 'cube', 'sqrt', 'cbrt', 'combo'] as const);
+  if (kind === 'cbrt') {
+    const r = randInt(2, 5);
+    const val = r * r * r;
+    return {
+      id: uid(),
+      topic: 'powers_roots',
+      ageGroup,
+      level,
+      prompt: { ar: 'أوجد الجذر التكعيبي:', en: 'Find the cube root:' },
+      display: `∛${val} = ?`,
+      displayLtr: true,
+      inputKind: 'number',
+      answer: String(r),
+      answerDisplay: { ar: String(r), en: String(r) },
+      choices: makeNumberChoices(r, 2),
+      hint: { ar: `أي عدد × نفسه × نفسه = ${val}؟`, en: `Which number cubed equals ${val}?` },
+      explanation: { ar: `∛${val} = ${r} لأن ${r}³ = ${val}`, en: `∛${val} = ${r} because ${r}³ = ${val}` },
+      worksheetSpace: 'short',
+    };
+  }
+  if (kind === 'combo') {
+    const a = randInt(2, 7);
+    const b = randInt(2, 6);
+    const ans = a * a + b * b;
+    return {
+      id: uid(),
+      topic: 'powers_roots',
+      ageGroup,
+      level,
+      prompt: { ar: 'احسب مجموع المربعين:', en: 'Evaluate the sum of squares:' },
+      display: `${a}² + ${b}² = ?`,
+      displayLtr: true,
+      inputKind: 'number',
+      answer: String(ans),
+      answerDisplay: { ar: String(ans), en: String(ans) },
+      choices: makeNumberChoices(ans, 4),
+      hint: { ar: `احسب ${a}² و ${b}² ثم اجمعهما.`, en: `Compute ${a}² and ${b}², then add.` },
+      explanation: {
+        ar: `${a * a} + ${b * b} = ${ans}`,
+        en: `${a * a} + ${b * b} = ${ans}`,
+      },
+      worksheetSpace: 'short',
+    };
+  }
   if (kind === 'square') {
     const n = randInt(2, 10 + level * 2);
     const ans = n * n;
@@ -1608,6 +1842,31 @@ function genAlgebra(ageGroup: AgeGroupId, level: Level): Question {
 
   const a = randInt(2, 7);
   const b = randInt(1, 15);
+  if (level >= 4 && Math.random() < 0.35) {
+    const c = a * (x + b);
+    return {
+      id: uid(),
+      topic: 'algebra',
+      ageGroup,
+      level,
+      prompt: { ar: 'حل المعادلة وأوجد قيمة x:', en: 'Solve the equation for x:' },
+      display: `${a}(x + ${b}) = ${c}`,
+      displayLtr: true,
+      inputKind: 'number',
+      answer: String(x),
+      answerDisplay: { ar: String(x), en: String(x) },
+      choices: makeNumberChoices(x, 2),
+      hint: {
+        ar: `اقسم الطرفين على ${a} أولاً، ثم اطرح ${b}.`,
+        en: `Divide both sides by ${a} first, then subtract ${b}.`,
+      },
+      explanation: {
+        ar: `x + ${b} = ${c} ÷ ${a} = ${x + b} ← إذن x = ${x + b} − ${b} = ${x}`,
+        en: `x + ${b} = ${c} ÷ ${a} = ${x + b} → so x = ${x + b} − ${b} = ${x}`,
+      },
+      worksheetSpace: 'line',
+    };
+  }
   const isAdd = Math.random() < 0.6;
   const c = isAdd ? a * x + b : a * x - b;
   const op = isAdd ? '+' : '−';
@@ -2034,6 +2293,11 @@ export function generateSession(options: {
       ? AGE_GROUPS[ageGroup].topics.filter((t): t is Exclude<TopicId, 'mixed'> => t !== 'mixed')
       : [topic as Exclude<TopicId, 'mixed'>];
 
+  // Generate smart balanced session with anti-repeat topic rotation!
+  const shuffledCycle = (): Array<Exclude<TopicId, 'mixed'>> => shuffle([...pool]);
+  let cycleQueue = shuffledCycle();
+  let lastTopic: string | null = null;
+
   for (let i = 0; i < count; i++) {
     let level: Level = fixedLevel;
     if (difficultyMode === 'progressive') {
@@ -2043,10 +2307,19 @@ export function generateSession(options: {
       level = i < 2 ? 1 : 2;
     }
 
-    // Try up to 14 times to avoid duplicate displays even in 50–100 question sessions
+    if (cycleQueue.length === 0) {
+      cycleQueue = shuffledCycle();
+      // Prevent repeating the exact same topic across cycle boundary
+      if (cycleQueue.length > 1 && cycleQueue[0] === lastTopic) {
+        [cycleQueue[0], cycleQueue[1]] = [cycleQueue[1], cycleQueue[0]];
+      }
+    }
+    const chosenTopic = cycleQueue.shift()!;
+    lastTopic = chosenTopic;
+
+    // Try up to 16 times to avoid duplicate displays even in 100-question sessions
     let q: Question | null = null;
-    for (let attempt = 0; attempt < 14; attempt++) {
-      const chosenTopic = pool.length === 1 ? pool[0] : pick(pool);
+    for (let attempt = 0; attempt < 16; attempt++) {
       const candidate = generateQuestion(ageGroup, chosenTopic, level);
       const key = `${candidate.topic}:${candidate.display}`;
       if (!seenDisplays.has(key)) {

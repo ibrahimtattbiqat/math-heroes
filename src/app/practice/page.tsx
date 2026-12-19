@@ -376,11 +376,13 @@ function PracticeContent() {
           : difficultyMode === 'adaptive'
           ? adaptiveLevel
           : (Math.min(5, Math.floor((index + 1) / 5) % 5 + 1) as 1 | 2 | 3 | 4 | 5);
-      // Avoid repeating the last 40 question displays!
+      // Avoid repeating the exact same topic back-to-back AND last 40 displays!
+      const prevTopic = currentQuestion?.topic;
       let candidate = generateQuestion(selectedAge, selectedTopic, nextLvl);
-      for (let attempt = 0; attempt < 15; attempt++) {
+      for (let attempt = 0; attempt < 20; attempt++) {
         const key = `${candidate.topic}:${candidate.display}`;
-        if (!recentKeysRef.current.includes(key)) {
+        const sameTopic = selectedTopic === 'mixed' && candidate.topic === prevTopic && attempt < 12;
+        if (!sameTopic && !recentKeysRef.current.includes(key)) {
           recentKeysRef.current = [...recentKeysRef.current.slice(-39), key];
           break;
         }
