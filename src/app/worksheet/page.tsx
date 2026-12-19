@@ -13,6 +13,7 @@ import {
   Share2,
 } from 'lucide-react';
 import { useApp } from '@/components/AppProvider';
+import { ClockFace } from '@/components/ClockFace';
 import { formatDigits } from '@/lib/digits';
 import { generateSession, getLocalizedDisplay } from '@/lib/math-engine';
 import { AGE_GROUPS, AGE_GROUP_LIST, TOPICS } from '@/lib/topics';
@@ -685,16 +686,59 @@ function WorksheetContent() {
                           <p className="text-[11px] font-bold text-slate-600 leading-snug">
                             {q.prompt[wsLang]}
                           </p>
-                          <div
-                            dir={q.displayLtr ? 'ltr' : wsLang === 'ar' ? 'rtl' : 'ltr'}
-                            className={`mt-1.5 font-black text-slate-900 ${
-                              q.topic === 'words_to_number'
-                                ? 'text-base leading-snug'
-                                : 'text-xl tracking-wide'
-                            }`}
-                          >
-                            {display}
-                          </div>
+                          {q.visual?.mode === 'clock' &&
+                          q.visual.hour !== undefined &&
+                          q.visual.minute !== undefined ? (
+                            <div className="mt-1 flex justify-center">
+                              <ClockFace
+                                hour={q.visual.hour}
+                                minute={q.visual.minute}
+                                digits={wsDigits}
+                                size={72}
+                              />
+                            </div>
+                          ) : q.visual?.mode === 'count' ? (
+                            <div className="mt-1 flex flex-wrap justify-center gap-0.5 text-base leading-none">
+                              {Array.from({ length: q.visual.count }).map((_, i) => (
+                                <span key={`wc-${i}`}>{q.visual!.emoji}</span>
+                              ))}
+                            </div>
+                          ) : q.visual?.mode === 'tenframe' ? (
+                            <div className="mt-1 grid grid-cols-5 gap-0.5 max-w-[130px] mx-auto">
+                              {Array.from({ length: 10 }).map((_, i) => (
+                                <div
+                                  key={`wtf-${i}`}
+                                  className="h-5 w-6 rounded border border-slate-300 bg-white flex items-center justify-center text-[11px]"
+                                >
+                                  {i < q.visual!.count ? q.visual!.emoji : ''}
+                                </div>
+                              ))}
+                            </div>
+                          ) : q.visual?.mode === 'pairs' ? (
+                            <div className="mt-1 flex flex-wrap items-center justify-center gap-1 text-sm leading-none">
+                              {Array.from({ length: q.visual.count }).map((_, i) => (
+                                <span key={`wp-${i}`}>{q.visual!.emoji}</span>
+                              ))}
+                              <span className="font-black text-slate-800 ms-1">({formatDigits(q.display, wsDigits)})</span>
+                            </div>
+                          ) : q.visual?.mode === 'compare' && q.visual.secondCount ? (
+                            <div className="mt-1 flex items-center justify-center gap-2 text-sm">
+                              <span>{q.visual.emoji.repeat(q.visual.count)}</span>
+                              <span className="font-black">?</span>
+                              <span>{q.visual.emoji.repeat(q.visual.secondCount)}</span>
+                            </div>
+                          ) : (
+                            <div
+                              dir={q.displayLtr ? 'ltr' : wsLang === 'ar' ? 'rtl' : 'ltr'}
+                              className={`mt-1.5 font-black text-slate-900 ${
+                                q.topic === 'words_to_number'
+                                  ? 'text-base leading-snug'
+                                  : 'text-xl tracking-wide'
+                              }`}
+                            >
+                              {display}
+                            </div>
+                          )}
                         </div>
 
                         {/* Writing Space */}

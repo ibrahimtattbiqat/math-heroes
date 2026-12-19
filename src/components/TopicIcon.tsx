@@ -2,6 +2,7 @@
 
 import {
   BookOpen,
+  Clock,
   Divide,
   Dot,
   Hash,
@@ -15,6 +16,7 @@ import {
   Plus,
   PlusCircle,
   Scale,
+  Shapes,
   Shuffle,
   Sparkles,
   TrendingUp,
@@ -24,6 +26,8 @@ import {
 
 const ICON_MAP = {
   Shuffle,
+  Clock,
+  Shapes,
   PenLine,
   Hash,
   Pencil,

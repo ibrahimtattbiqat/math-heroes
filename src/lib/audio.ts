@@ -101,7 +101,38 @@ export const CHEER_PHRASES_EN = [
   'Keep it up!',
 ];
 
-export function pickCheerPhrase(lang: Lang): string {
+export function getFirstName(fullName?: string): string {
+  const clean = (fullName || '').trim();
+  if (!clean) return '';
+  return clean.split(/\s+/)[0] || '';
+}
+
+export function pickCheerPhrase(lang: Lang, childName?: string): string {
+  const first = getFirstName(childName);
+  if (first) {
+    const arNamed = [
+      `أحسنت يا ${first}!`,
+      `برافو عليك يا ${first}!`,
+      `ممتاز جداً يا ${first}!`,
+      `يا عبقري يا ${first}!`,
+      `إجابة خارقة يا ${first}!`,
+      `شاطر جداً يا ${first}!`,
+      `رائع يا بطل ${first}!`,
+      `فخور بك يا ${first}!`,
+    ];
+    const enNamed = [
+      `Awesome, ${first}!`,
+      `Super smart, ${first}!`,
+      `You nailed it, ${first}!`,
+      `Brilliant, ${first}!`,
+      `Way to go, ${first}!`,
+      `Math hero ${first}!`,
+      `Fantastic, ${first}!`,
+      `Keep it up, ${first}!`,
+    ];
+    const list = lang === 'ar' ? arNamed : enNamed;
+    return list[Math.floor(Math.random() * list.length)];
+  }
   const list = lang === 'ar' ? CHEER_PHRASES_AR : CHEER_PHRASES_EN;
   return list[Math.floor(Math.random() * list.length)];
 }

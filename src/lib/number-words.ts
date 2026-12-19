@@ -88,14 +88,16 @@ export function numberToArabicWords(num: number): string {
   if (millions > 0) {
     if (millions === 1) parts.push('مليون');
     else if (millions === 2) parts.push('مليونان');
-    else if (millions >= 3 && millions <= 10) parts.push(`${AR_ONES[millions]} ملايين`);
+    else if (millions === 10) parts.push('عشرة ملايين');
+    else if (millions >= 3 && millions <= 9) parts.push(`${AR_ONES[millions]} ملايين`);
     else parts.push(`${arUnder1000(millions)} مليون`);
   }
 
   if (thousands > 0) {
     if (thousands === 1) parts.push('ألف');
     else if (thousands === 2) parts.push('ألفان');
-    else if (thousands >= 3 && thousands <= 10) parts.push(`${AR_ONES[thousands]} آلاف`);
+    else if (thousands === 10) parts.push('عشرة آلاف');
+    else if (thousands >= 3 && thousands <= 9) parts.push(`${AR_ONES[thousands]} آلاف`);
     else parts.push(`${arUnder1000(thousands)} ألف`);
   }
 

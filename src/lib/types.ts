@@ -6,6 +6,9 @@ export type AnswerMode = 'mixed' | 'choice' | 'input';
 
 export type TopicId =
   | 'mixed'
+  | 'count_objects'
+  | 'odd_even'
+  | 'clock_time'
   | 'number_to_words'
   | 'words_to_number'
   | 'write_digit'
@@ -36,6 +39,10 @@ export interface VisualGroup {
   operator?: '+' | '-';
   secondCount?: number;
   crossed?: number;
+  mode?: 'count' | 'tenframe' | 'pairs' | 'compare' | 'clock';
+  hour?: number;
+  minute?: number;
+  secondEmoji?: string;
 }
 
 export type InputKind = 'number' | 'words' | 'symbol' | 'fraction' | 'choice';

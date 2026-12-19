@@ -47,7 +47,43 @@ function uid(): string {
   return `q_${Math.random().toString(36).slice(2, 9)}_${Date.now().toString(36)}`;
 }
 
-const COUNT_EMOJIS = ['🍎', '⭐', '🎈', '🍓', '🐟', '🍪', '🌸', '🚗', '🦋', '🍬'];
+const COUNT_EMOJIS = [
+  '🍎', '⭐', '🎈', '🍓', '🐟', '🍪', '🌸', '🚗', '🦋', '🍬',
+  '🦕', '🚀', '⚽', '🧁', '🐢', '🍊', '🐼', '🎁', '🌈', '🐝',
+];
+const EMOJI_LABELS: Record<string, { ar: string; en: string }> = {
+  '🍎': { ar: 'تفاح', en: 'apples' },
+  '⭐': { ar: 'نجوم', en: 'stars' },
+  '🎈': { ar: 'بالونات', en: 'balloons' },
+  '🍓': { ar: 'فراولة', en: 'strawberries' },
+  '🐟': { ar: 'أسماك', en: 'fish' },
+  '🍪': { ar: 'بسكويت', en: 'cookies' },
+  '🌸': { ar: 'زهور', en: 'flowers' },
+  '🚗': { ar: 'سيارات', en: 'cars' },
+  '🦋': { ar: 'فراشات', en: 'butterflies' },
+  '🍬': { ar: 'حلوى', en: 'candies' },
+  '🦕': { ar: 'ديناصورات', en: 'dinosaurs' },
+  '🚀': { ar: 'صواريخ', en: 'rockets' },
+  '⚽': { ar: 'كرات', en: 'soccer balls' },
+  '🧁': { ar: 'كب كيك', en: 'cupcakes' },
+  '🐢': { ar: 'سلاحف', en: 'turtles' },
+  '🍊': { ar: 'برتقال', en: 'oranges' },
+  '🐼': { ar: 'باندا', en: 'pandas' },
+  '🎁': { ar: 'هدايا', en: 'gifts' },
+  '🌈': { ar: 'أقواس قزح', en: 'rainbows' },
+  '🐝': { ar: 'نحل', en: 'bees' },
+};
+const PATTERN_PAIRS: string[][] = [
+  ['🔴', '🔵'],
+  ['⭐', '🌙'],
+  ['🍎', '🍌'],
+  ['🚗', '🚀'],
+  ['🐱', '🐶'],
+  ['🌸', '🍀'],
+  ['⚽', '🏀'],
+  ['🟡', '🟢', '🟣'],
+  ['🔺', '🟦', '🟡'],
+];
 const AR_NAMES = ['أحمد', 'سارة', 'يوسف', 'مريم', 'عمر', 'ليلى', 'آدم', 'نور', 'كريم', 'هنا'];
 const EN_NAMES = ['Adam', 'Sara', 'Youssef', 'Mariam', 'Omar', 'Laila', 'Nour', 'Karim', 'Hana', 'Zaid'];
 
@@ -823,11 +859,227 @@ function genDivision(ageGroup: AgeGroupId, level: Level): Question {
   };
 }
 
+function genCountObjects(ageGroup: AgeGroupId, level: Level): Question {
+  const useTenFrame = level >= 2 && Math.random() < 0.35;
+  const emoji = pick(COUNT_EMOJIS);
+  const label = EMOJI_LABELS[emoji] ?? { ar: 'أشكال', en: 'items' };
+
+  if (useTenFrame) {
+    const filled = randInt(1, 9);
+    const missing = 10 - filled;
+    return {
+      id: uid(),
+      topic: 'count_objects',
+      ageGroup,
+      level,
+      prompt: {
+        ar: 'إطار العشرة: كم دائرة نحتاج لنملأ الـ 10 كاملة؟',
+        en: 'Ten-Frame: How many more to make 10?',
+      },
+      display: `${filled} + ? = 10`,
+      displayLtr: true,
+      visual: { emoji, count: filled, mode: 'tenframe' },
+      inputKind: 'number',
+      answer: String(missing),
+      answerDisplay: { ar: String(missing), en: String(missing) },
+      choices: makeNumberChoices(missing, 2),
+      hint: {
+        ar: 'عدّ المربعات الفارغة البيضاء فقط.',
+        en: 'Count only the empty white boxes.',
+      },
+      explanation: {
+        ar: `يوجد ${filled} ممتلئ و ${missing} فارغ، إذن ${filled} + ${missing} = 10`,
+        en: `There are ${filled} filled and ${missing} empty: ${filled} + ${missing} = 10`,
+      },
+      worksheetSpace: 'short',
+    };
+  }
+
+  const maxCount = level === 1 ? 8 : level === 2 ? 12 : level === 3 ? 16 : 20;
+  const minCount = level === 1 ? 2 : 4;
+  const count = randInt(minCount, maxCount);
+
+  return {
+    id: uid(),
+    topic: 'count_objects',
+    ageGroup,
+    level,
+    prompt: {
+      ar: `عدّ الـ ${label.ar} بدقة واكتب العدد:`,
+      en: `Count the ${label.en} carefully:`,
+    },
+    display: `?`,
+    displayLtr: true,
+    visual: { emoji, count, mode: 'count' },
+    inputKind: 'number',
+    answer: String(count),
+    answerDisplay: { ar: String(count), en: String(count) },
+    choices: makeNumberChoices(count, 2),
+    hint: {
+      ar: 'عدّها واحداً تلو الآخر من اليمين إلى اليسار بدون استعجال.',
+      en: 'Point and count one by one from left to right.',
+    },
+    explanation: {
+      ar: `العدد الصحيح للـ ${label.ar} هو ${count}.`,
+      en: `There are ${count} ${label.en} in total.`,
+    },
+    worksheetSpace: 'short',
+  };
+}
+
+function genOddEven(ageGroup: AgeGroupId, level: Level): Question {
+  const showPairs = level <= 3;
+  const num = showPairs ? randInt(2, level === 1 ? 10 : 14) : randInt(11, 99);
+  const isEven = num % 2 === 0;
+  const emoji = pick(COUNT_EMOJIS);
+
+  return {
+    id: uid(),
+    topic: 'odd_even',
+    ageGroup,
+    level,
+    prompt: {
+      ar: `هل العدد التالي فردي أم زوجي؟`,
+      en: `Is this number Odd or Even?`,
+    },
+    display: String(num),
+    displayLtr: true,
+    visual: showPairs ? { emoji, count: num, mode: 'pairs' } : undefined,
+    inputKind: 'symbol',
+    answer: isEven ? 'even' : 'odd',
+    answerDisplay: {
+      ar: isEven ? 'زوجي' : 'فردي',
+      en: isEven ? 'Even' : 'Odd',
+    },
+    choices: [
+      { value: 'even', label: { ar: 'زوجي (أزواج كاملة)', en: 'Even (all paired)' } },
+      { value: 'odd', label: { ar: 'فردي (يبقى واحد)', en: 'Odd (one left alone)' } },
+    ],
+    hint: {
+      ar: showPairs
+        ? 'انظر للصور: لو كل شكل معه صديق فهو زوجي، لو بقي واحد وحيد فهو فردي!'
+        : 'انظر لرقم الآحاد: (0، 2، 4، 6، 8) = زوجي، (1، 3، 5، 7، 9) = فردي.',
+      en: showPairs
+        ? 'If every item has a buddy, it is Even. If one is left alone, it is Odd!'
+        : 'Check the last digit: 0,2,4,6,8 = Even; 1,3,5,7,9 = Odd.',
+    },
+    explanation: {
+      ar: isEven
+        ? `العدد ${num} زوجي لأنه يُقسّم إلى أزواج متساوية بدون باقٍ.`
+        : `العدد ${num} فردي لأنه عند تقسيمه إلى أزواج يبقى 1 وحيداً.`,
+      en: isEven
+        ? `${num} is Even because it makes equal pairs with none left over.`
+        : `${num} is Odd because 1 is left over after pairing.`,
+    },
+    worksheetSpace: 'short',
+  };
+}
+
+function genClockTime(ageGroup: AgeGroupId, level: Level): Question {
+  const hour = randInt(1, 12);
+  const minuteOptions =
+    level <= 2 ? [0] : level === 3 ? [0, 30] : [0, 15, 30, 45];
+  const minute = pick(minuteOptions);
+  const fmtTime = (h: number, m: number) => `${h}:${String(m).padStart(2, '0')}`;
+  const correct = fmtTime(hour, minute);
+
+  const labelAr = (h: number, m: number) => {
+    if (m === 0) return `${h}:00 (تماماً)`;
+    if (m === 30) return `${h}:30 (ونصف)`;
+    if (m === 15) return `${h}:15 (وربع)`;
+    return `${h}:45 (إلا ربع)`;
+  };
+
+  const choicesSet = new Set<string>([correct]);
+  const deltas = shuffle([
+    [1, 0],
+    [-1, 0],
+    [2, 0],
+    [0, 30],
+    [0, 15],
+    [0, -15],
+    [3, 0],
+  ]);
+  for (const [dh, dm] of deltas) {
+    if (choicesSet.size >= 4) break;
+    const nh = ((hour - 1 + dh + 12) % 12) + 1;
+    let nm = (minute + dm + 60) % 60;
+    if (level <= 2) nm = 0;
+    else if (level === 3 && nm !== 0 && nm !== 30) nm = 30;
+    choicesSet.add(fmtTime(nh, nm));
+  }
+
+  return {
+    id: uid(),
+    topic: 'clock_time',
+    ageGroup,
+    level,
+    prompt: {
+      ar: 'كم تشير الساعة الآن؟',
+      en: 'What time does the clock show?',
+    },
+    display: '?? : ??',
+    displayLtr: true,
+    visual: { emoji: '🕐', count: hour, mode: 'clock', hour, minute },
+    inputKind: 'symbol',
+    answer: correct,
+    answerDisplay: { ar: labelAr(hour, minute), en: correct },
+    choices: shuffle(Array.from(choicesSet)).map((val) => {
+      const [hStr, mStr] = val.split(':');
+      const h = Number(hStr);
+      const m = Number(mStr);
+      return {
+        value: val,
+        label: { ar: labelAr(h, m), en: val },
+      };
+    }),
+    hint: {
+      ar: 'العقرب القصير يشير للساعات، والعقرب الطويل الأحمر يشير للدقائق (عند 12 = تماماً، عند 6 = ونصف).',
+      en: 'The short hand points to the hour; the long red hand points to minutes (12 = :00, 6 = :30).',
+    },
+    explanation: {
+      ar: `العقرب القصير عند ${hour} والطويل عند ${
+        minute === 0 ? '12' : minute === 30 ? '6' : minute === 15 ? '3' : '9'
+      } ← الساعة ${labelAr(hour, minute)}.`,
+      en: `The hour hand is on ${hour} and the minute hand shows :${String(minute).padStart(2, '0')} → ${correct}.`,
+    },
+    worksheetSpace: 'short',
+  };
+}
+
 function genCompare(ageGroup: AgeGroupId, level: Level): Question {
   let leftText = '';
   let rightText = '';
   let leftVal = 0;
   let rightVal = 0;
+
+  if (ageGroup === 'explorers' && level === 1 && Math.random() < 0.5) {
+    const e = pick(COUNT_EMOJIS);
+    leftVal = randInt(1, 7);
+    rightVal = Math.random() < 0.2 ? leftVal : randInt(1, 7);
+    const sym = leftVal > rightVal ? '>' : leftVal < rightVal ? '<' : '=';
+    return {
+      id: uid(),
+      topic: 'compare',
+      ageGroup,
+      level,
+      prompt: { ar: 'أي مجموعة أكبر؟ اختر العلامة:', en: 'Compare the two groups:' },
+      display: `${leftVal}  ?  ${rightVal}`,
+      displayLtr: true,
+      visual: { emoji: e, count: leftVal, secondCount: rightVal, mode: 'compare' },
+      inputKind: 'symbol',
+      answer: sym,
+      answerDisplay: { ar: sym, en: sym },
+      choices: [
+        { value: '<', label: { ar: '< (أصغر من)', en: '< (less than)' } },
+        { value: '=', label: { ar: '= (يساوي)', en: '= (equal to)' } },
+        { value: '>', label: { ar: '> (أكبر من)', en: '> (greater than)' } },
+      ],
+      hint: { ar: 'عدّ كل مجموعة وفم التمساح يتجه نحو المجموعة الأكبر!', en: 'Count both groups—the open mouth faces the bigger one!' },
+      explanation: { ar: `${leftVal} ${sym} ${rightVal}`, en: `${leftVal} ${sym} ${rightVal}` },
+      worksheetSpace: 'short',
+    };
+  }
 
   if (ageGroup === 'explorers') {
     if (level >= 3 && Math.random() < 0.45) {
@@ -913,6 +1165,36 @@ function genCompare(ageGroup: AgeGroupId, level: Level): Question {
 }
 
 function genSequence(ageGroup: AgeGroupId, level: Level): Question {
+  // Fun colorful emoji pattern for age 6-7 learners!
+  if (ageGroup === 'explorers' && level <= 3 && Math.random() < 0.42) {
+    const pat = pick(PATTERN_PAIRS);
+    const len = pat.length === 2 ? 4 : 6;
+    const seq = Array.from({ length: len }).map((_, i) => pat[i % pat.length]);
+    const ans = pat[len % pat.length];
+    return {
+      id: uid(),
+      topic: 'sequence',
+      ageGroup,
+      level,
+      prompt: { ar: 'أكمل النمط: ما الشكل التالي؟', en: 'Complete the pattern! What comes next?' },
+      display: `${seq.join('  ')}  ?`,
+      displayLtr: true,
+      inputKind: 'symbol',
+      answer: ans,
+      answerDisplay: { ar: ans, en: ans },
+      choices: shuffle(Array.from(new Set([...pat, pick(COUNT_EMOJIS)]))).slice(0, 4).map((em) => ({
+        value: em,
+        label: { ar: em, en: em },
+      })),
+      hint: { ar: 'لاحظ ترتيب الأشكال التي تتكرر بالترتيب.', en: 'Look at the group of shapes that repeats.' },
+      explanation: {
+        ar: `النمط يتكرر (${pat.join(' ')}) لذلك الشكل التالي هو ${ans}`,
+        en: `The pattern repeats (${pat.join(' ')}), so the next shape is ${ans}`,
+      },
+      worksheetSpace: 'short',
+    };
+  }
+
   const mode =
     ageGroup === 'masters' && level >= 3
       ? pick(['arith', 'geo', 'squares', 'growing'] as const)
@@ -2232,6 +2514,12 @@ export function generateQuestion(
   }
 
   switch (target) {
+    case 'count_objects':
+      return genCountObjects(ageGroup, level);
+    case 'odd_even':
+      return genOddEven(ageGroup, level);
+    case 'clock_time':
+      return genClockTime(ageGroup, level);
     case 'number_to_words':
       return genNumberToWords(ageGroup, level);
     case 'words_to_number':

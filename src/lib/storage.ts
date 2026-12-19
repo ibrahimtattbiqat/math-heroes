@@ -32,7 +32,7 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
   lang: 'ar',
   digits: 'western',
   sound: true,
-  childName: '',
+  childName: 'أحمد إبراهيم',
   ageGroup: 'explorers',
   useCustomKeypad: true,
 };
@@ -86,6 +86,7 @@ export function loadProgress(): UserProgress {
       preferences: {
         ...DEFAULT_PREFERENCES,
         ...(parsed.preferences ?? {}),
+        childName: parsed.preferences?.childName?.trim() || DEFAULT_PREFERENCES.childName,
       },
     };
   } catch {

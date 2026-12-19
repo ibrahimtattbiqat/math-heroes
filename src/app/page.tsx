@@ -19,6 +19,7 @@ import { useApp } from '@/components/AppProvider';
 import { PwaInstallBanner } from '@/components/PwaInstallBanner';
 import { TopicIcon } from '@/components/TopicIcon';
 import { formatDigits } from '@/lib/digits';
+import { getFirstName } from '@/lib/audio';
 import { getLevelFromXp } from '@/lib/storage';
 import { AGE_GROUPS, AGE_GROUP_LIST, TOPICS } from '@/lib/topics';
 
@@ -29,6 +30,7 @@ export default function HomePage() {
   const dailyPct = Math.min(100, Math.round((progress.todaySolved / progress.todayGoal) * 100));
   const Arrow = lang === 'ar' ? ArrowLeft : ArrowRight;
 
+  const firstName = getFirstName(progress.preferences.childName);
   return (
     <div className="space-y-5 sm:space-y-6">
       <PwaInstallBanner />
@@ -49,17 +51,21 @@ export default function HomePage() {
             <div className="inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3 py-1 text-xs font-bold backdrop-blur-sm">
               <Sparkles className="h-3.5 w-3.5 text-sunny-300" />
               {lang === 'ar'
-                ? progress.preferences.childName
-                  ? `أهلاً يا بطل، ${progress.preferences.childName}!`
+                ? firstName
+                  ? `أهلاً يا بطل، ${firstName}! 🌟`
                   : 'مغامرة الرياضيات الممتعة (6–15 سنة)'
-                : progress.preferences.childName
-                ? `Welcome back, ${progress.preferences.childName}!`
+                : firstName
+                ? `Welcome back, ${firstName}! 🌟`
                 : 'Fun Math Adventure (Ages 6–15)'}
             </div>
 
             <h1 className="text-2xl sm:text-4xl font-black leading-tight">
               {lang === 'ar'
-                ? 'تعلّم الحساب، الكتابة بالحروف، والأرقام بسهولة ومتعة!'
+                ? firstName
+                  ? `يلا نتعلم ونلعب يا ${firstName}!`
+                  : 'تعلّم الحساب، الكتابة بالحروف، والأرقام بسهولة ومتعة!'
+                : firstName
+                ? `Let's learn & play, ${firstName}!`
                 : 'Master Math, Number Words & Writing with Joy!'}
             </h1>
 
@@ -76,7 +82,15 @@ export default function HomePage() {
                 className="btn-sunny px-5 py-3 text-sm sm:text-base flex-1 sm:flex-none"
               >
                 <Shuffle className="h-5 w-5" />
-                <span>{lang === 'ar' ? 'ابدأ تحدي عشوائي' : 'Start Random Mix'}</span>
+                <span>
+                  {lang === 'ar'
+                    ? firstName
+                      ? `تحدي ${firstName} العشوائي 🎈`
+                      : 'ابدأ تحدي عشوائي'
+                    : firstName
+                    ? `${firstName}'s Random Mix 🎈`
+                    : 'Start Random Mix'}
+                </span>
               </Link>
 
               <Link
@@ -157,7 +171,8 @@ export default function HomePage() {
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           {AGE_GROUP_LIST.map((group) => {
             const selected = group.id === ageGroup;
-            return (
+            const firstName = getFirstName(progress.preferences.childName);
+  return (
               <button
                 key={group.id}
                 type="button"
@@ -217,7 +232,8 @@ export default function HomePage() {
               stat && stat.attempted > 0
                 ? Math.round((stat.correct / stat.attempted) * 100)
                 : null;
-            return (
+            const firstName = getFirstName(progress.preferences.childName);
+  return (
               <Link
                 key={topicId}
                 href={`/practice?age=${ageGroup}&topic=${topicId}&autostart=1`}

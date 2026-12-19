@@ -23,10 +23,12 @@ import {
 } from 'lucide-react';
 import { useApp } from '@/components/AppProvider';
 import { CelebrationOverlay } from '@/components/CelebrationOverlay';
+import { ClockFace } from '@/components/ClockFace';
 import { NumericKeypad } from '@/components/NumericKeypad';
 import { ScratchpadDrawer } from '@/components/ScratchpadDrawer';
 import { TopicIcon } from '@/components/TopicIcon';
 import {
+  getFirstName,
   pickCheerPhrase,
   playCelebrateSound,
   playCorrectSound,
@@ -45,9 +47,96 @@ import { AgeGroupId, AnswerMode, DifficultyMode, Question, TopicId } from '@/lib
 
 type Phase = 'setup' | 'playing' | 'summary';
 
-function VisualAid({ question }: { question: Question }) {
+function VisualAid({ question, digits }: { question: Question; digits: 'western' | 'arabic' }) {
   if (!question.visual) return null;
-  const { emoji, count, operator, secondCount, crossed } = question.visual;
+  const { emoji, count, operator, secondCount, crossed, mode, hour, minute } = question.visual;
+
+  if (mode === 'clock' && hour !== undefined && minute !== undefined) {
+    return (
+      <div className="mt-2 py-1 flex justify-center">
+        <ClockFace hour={hour} minute={minute} digits={digits} size={118} />
+      </div>
+    );
+  }
+
+  if (mode === 'count') {
+    return (
+      <div className="mt-2 grid grid-cols-5 gap-1.5 justify-items-center max-w-[260px] mx-auto rounded-2xl bg-sunny-50/90 border border-sunny-200 p-2.5">
+        {Array.from({ length: count }).map((_, i) => (
+          <span key={`cnt-${i}`} className="text-2xl leading-none select-none">
+            {emoji}
+          </span>
+        ))}
+      </div>
+    );
+  }
+
+  if (mode === 'tenframe') {
+    return (
+      <div className="mt-2 grid grid-cols-5 gap-1.5 max-w-[260px] mx-auto rounded-2xl bg-skyfun-50 border-2 border-skyfun-200 p-2">
+        {Array.from({ length: 10 }).map((_, i) => {
+          const filled = i < count;
+          return (
+            <div
+              key={`tf-${i}`}
+              className={`h-10 w-10 rounded-xl border-2 flex items-center justify-center text-xl leading-none ${
+                filled
+                  ? 'bg-sunny-100 border-sunny-300'
+                  : 'bg-white border-dashed border-slate-300'
+              }`}
+            >
+              {filled ? emoji : ''}
+            </div>
+          );
+        })}
+      </div>
+    );
+  }
+
+  if (mode === 'pairs') {
+    const pairCount = Math.floor(count / 2);
+    const hasExtra = count % 2 === 1;
+    return (
+      <div className="mt-2 flex flex-wrap items-center justify-center gap-2 rounded-2xl bg-berry-50/80 border border-berry-100 p-2.5">
+        {Array.from({ length: pairCount }).map((_, i) => (
+          <div
+            key={`pr-${i}`}
+            className="inline-flex items-center gap-0.5 rounded-xl bg-white border border-berry-200 px-1.5 py-1 text-lg leading-none"
+          >
+            <span>{emoji}</span>
+            <span>{emoji}</span>
+          </div>
+        ))}
+        {hasExtra && (
+          <div className="inline-flex items-center rounded-xl bg-coral-50 border-2 border-dashed border-coral-300 px-1.5 py-1 text-lg leading-none">
+            <span>{emoji}</span>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  if (mode === 'compare' && secondCount) {
+    return (
+      <div className="mt-2 flex items-center justify-center gap-2 rounded-2xl bg-skyfun-50/70 border border-skyfun-100 p-2">
+        <div className="flex flex-wrap justify-center gap-0.5 max-w-[125px] rounded-xl bg-white p-1.5 border border-slate-100">
+          {Array.from({ length: count }).map((_, i) => (
+            <span key={`cl-${i}`} className="text-lg leading-none">
+              {emoji}
+            </span>
+          ))}
+        </div>
+        <span className="text-lg font-black text-brand-600">?</span>
+        <div className="flex flex-wrap justify-center gap-0.5 max-w-[125px] rounded-xl bg-white p-1.5 border border-slate-100">
+          {Array.from({ length: secondCount }).map((_, i) => (
+            <span key={`cr-${i}`} className="text-lg leading-none">
+              {emoji}
+            </span>
+          ))}
+        </div>
+      </div>
+    );
+  }
 
   if (operator === '+' && secondCount) {
     return (
@@ -289,6 +378,8 @@ function PracticeContent() {
     }
   }, [availableTopics, selectedTopic]);
 
+  const firstName = getFirstName(progress.preferences.childName);
+
   const submitAnswer = (raw: string, wasChoice = false) => {
     if (answered || !currentQuestion) return;
     const correct = checkAnswer(currentQuestion, raw, lang, wasChoice);
@@ -302,7 +393,7 @@ function PracticeContent() {
     setWrongStreak(nextWrongStreak);
     if (correct) {
       setScore((s) => s + 1);
-      const phrase = pickCheerPhrase(lang);
+      const phrase = pickCheerPhrase(lang, progress.preferences.childName);
       setCheerPhrase(phrase);
       setCheerBig(nextStreak >= 3);
       setCheerKey((k) => k + 1);
@@ -348,7 +439,15 @@ function PracticeContent() {
       xpEarned: res.xpEarned,
       durationSec,
     });
-    setCheerPhrase(lang === 'ar' ? '🎉 أحسنت يا بطل!' : '🎉 Awesome Hero!');
+    setCheerPhrase(
+      lang === 'ar'
+        ? firstName
+          ? `🎉 أحسنت يا ${firstName}!`
+          : '🎉 أحسنت يا بطل!'
+        : firstName
+        ? `🎉 Awesome, ${firstName}!`
+        : '🎉 Awesome Hero!'
+    );
     setCheerBig(true);
     setCheerKey((k) => k + 1);
     setPhase('summary');
@@ -651,14 +750,26 @@ function PracticeContent() {
     const headline =
       accuracy >= 90
         ? lang === 'ar'
-          ? 'عبقري رائع! أداء مذهل!'
+          ? firstName
+            ? `عبقري رائع يا ${firstName}! أداء مذهل!`
+            : 'عبقري رائع! أداء مذهل!'
+          : firstName
+          ? `Brilliant, ${firstName}! Amazing Job!`
           : 'Brilliant! Amazing Job!'
         : accuracy >= 70
         ? lang === 'ar'
-          ? 'أحسنت يا بطل! تقدم ممتاز!'
+          ? firstName
+            ? `أحسنت يا بطل ${firstName}! تقدم ممتاز!`
+            : 'أحسنت يا بطل! تقدم ممتاز!'
+          : firstName
+          ? `Great Work, ${firstName}!`
           : 'Great Work, Champion!'
         : lang === 'ar'
-        ? 'محاولة جميلة! بالتدريب ستصبح أسرع!'
+        ? firstName
+          ? `محاولة جميلة يا ${firstName}! بالتدريب ستصبح أسرع!`
+          : 'محاولة جميلة! بالتدريب ستصبح أسرع!'
+        : firstName
+        ? `Nice Try, ${firstName}! Keep Going!`
         : 'Nice Try! Practice Makes Perfect!';
 
     return (
@@ -851,17 +962,20 @@ function PracticeContent() {
           {currentQuestion.prompt[lang]}
         </p>
 
-        {/* Big Focal Question Expression */}
-        <div
-          dir={currentQuestion.displayLtr ? 'ltr' : lang === 'ar' ? 'rtl' : 'ltr'}
-          className={`mt-2 rounded-2xl bg-slate-50 border border-slate-100 px-2.5 py-3 sm:py-4 text-center font-black text-slate-900 select-text ${
-            currentQuestion.topic === 'words_to_number'
-              ? 'text-xl sm:text-3xl leading-snug'
-              : 'text-2xl sm:text-4xl tracking-wide'
-          }`}
-        >
-          {displayMain}
-        </div>
+        {/* Big Focal Question Expression (hidden for pure clock/count visual questions so there's zero clutter!) */}
+        {currentQuestion.visual?.mode !== 'clock' &&
+          currentQuestion.visual?.mode !== 'count' && (
+            <div
+              dir={currentQuestion.displayLtr ? 'ltr' : lang === 'ar' ? 'rtl' : 'ltr'}
+              className={`mt-2 rounded-2xl bg-slate-50 border border-slate-100 px-2.5 py-3 sm:py-4 text-center font-black text-slate-900 select-text ${
+                currentQuestion.topic === 'words_to_number'
+                  ? 'text-xl sm:text-3xl leading-snug'
+                  : 'text-2xl sm:text-4xl tracking-wide'
+              }`}
+            >
+              {displayMain}
+            </div>
+          )}
 
         {currentQuestion.displaySub && currentQuestion.displaySub[lang] && (
           <p className="mt-1 text-center text-[11px] font-bold text-slate-500">
@@ -869,8 +983,8 @@ function PracticeContent() {
           </p>
         )}
 
-        {/* Compact Visual Emoji Helper for young kids */}
-        <VisualAid question={currentQuestion} />
+        {/* Compact Visual Emoji Helper & Clock Face for young kids */}
+        <VisualAid question={currentQuestion} digits={digits} />
 
         {/* Compact Toolbar: Hint, Scratchpad & Keyboard Toggle */}
         <div className="mt-2 flex items-center justify-center gap-1.5 flex-wrap">
