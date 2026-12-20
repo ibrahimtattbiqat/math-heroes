@@ -7,6 +7,7 @@ import {
   ChevronUp,
   Coins,
   Flame,
+  Gamepad2,
   Gift,
   Grid3x3,
   Play,
@@ -207,7 +208,7 @@ export default function HomePage() {
 
       {/* Sleek Collapsible Daily Quests Bar + Quick Bonus Tools */}
       <div className="space-y-2">
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-4 gap-2">
           <button
             type="button"
             onClick={() => {
@@ -218,7 +219,7 @@ export default function HomePage() {
                 setShowQuests((v) => !v);
               }
             }}
-            className={`rounded-2xl border-2 px-2.5 py-2.5 text-xs font-extrabold flex items-center justify-center gap-1.5 active:scale-95 transition-transform ${
+            className={`rounded-2xl border-2 px-2 py-2.5 text-[11px] sm:text-xs font-extrabold flex items-center justify-center gap-1 active:scale-95 transition-transform ${
               chestReady
                 ? 'bg-sunny-300 border-sunny-500 text-slate-900 animate-pulse'
                 : 'bg-white border-slate-100 text-slate-700 shadow-sm'
@@ -228,26 +229,34 @@ export default function HomePage() {
             <span className="truncate">
               {chestReady
                 ? lang === 'ar'
-                  ? 'افتح الكنز!'
+                  ? 'الكنز!'
                   : 'Claim!'
                 : `${formatDigits(questsCompleted, digits)}/3`}
             </span>
           </button>
 
           <Link
+            href="/games"
+            className="rounded-2xl bg-gradient-to-br from-mint-50 to-skyfun-50 border-2 border-mint-200 px-2 py-2.5 text-[11px] sm:text-xs font-extrabold text-mint-700 shadow-sm flex items-center justify-center gap-1 active:scale-95 transition-transform"
+          >
+            <Gamepad2 className="h-4 w-4 shrink-0" />
+            <span className="truncate">{lang === 'ar' ? 'ألعاب' : 'Games'}</span>
+          </Link>
+
+          <Link
             href="/chart"
-            className="rounded-2xl bg-white border-2 border-slate-100 px-2.5 py-2.5 text-xs font-extrabold text-brand-700 shadow-sm flex items-center justify-center gap-1.5 active:scale-95 transition-transform"
+            className="rounded-2xl bg-white border-2 border-slate-100 px-2 py-2.5 text-[11px] sm:text-xs font-extrabold text-brand-700 shadow-sm flex items-center justify-center gap-1 active:scale-95 transition-transform"
           >
             <Grid3x3 className="h-4 w-4 shrink-0" />
-            <span className="truncate">{lang === 'ar' ? 'لوحة 100' : '100-Chart'}</span>
+            <span className="truncate">{lang === 'ar' ? 'لوحة 100' : '100'}</span>
           </Link>
 
           <Link
             href="/practice?mode=speed&topic=mixed"
-            className="rounded-2xl bg-white border-2 border-slate-100 px-2.5 py-2.5 text-xs font-extrabold text-coral-600 shadow-sm flex items-center justify-center gap-1.5 active:scale-95 transition-transform"
+            className="rounded-2xl bg-white border-2 border-slate-100 px-2 py-2.5 text-[11px] sm:text-xs font-extrabold text-coral-600 shadow-sm flex items-center justify-center gap-1 active:scale-95 transition-transform"
           >
             <Timer className="h-4 w-4 shrink-0" />
-            <span className="truncate">{lang === 'ar' ? 'تحدي 60ث' : '60s Rush'}</span>
+            <span className="truncate">{lang === 'ar' ? '60ث' : '60s'}</span>
           </Link>
         </div>
 

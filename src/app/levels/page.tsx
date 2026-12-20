@@ -25,12 +25,18 @@ function LevelsContent() {
   const topicId: TopicId = TOPICS[rawTopic] ? rawTopic : 'write_1_100';
   const topic = TOPICS[topicId];
 
-  const { lang, digits, progress, unlockAllLevelsUpTo } = useApp();
+  const { lang, digits, progress, unlockAllLevelsUpTo, relockLevels } = useApp();
   const [showParentUnlock, setShowParentUnlock] = useState(false);
 
   const lp = progress.topicLevels[topicId] ?? { highestUnlocked: 1, stars: {} };
   const totalStars = Object.values(lp.stars).reduce((a, b) => a + b, 0);
   const clearedCount = Object.keys(lp.stars).length;
+  const maxClearedLevel = Object.entries(lp.stars)
+    .filter(([, s]) => (s ?? 0) > 0)
+    .map(([k]) => Number(k))
+    .reduce((m, n) => (n > m ? n : m), 0);
+  const naturalUnlocked = Math.min(TOTAL_GAME_LEVELS, Math.max(1, maxClearedLevel + 1));
+  const isManuallyUnlocked = lp.highestUnlocked > naturalUnlocked;
 
   return (
     <div className="max-w-2xl mx-auto space-y-4">
@@ -191,20 +197,32 @@ function LevelsContent() {
         })}
       </div>
 
-      {/* Parent helper to unlock all 50 levels if needed */}
+      {/* Parent helper to unlock OR re-lock all 50 levels (preserves earned stars!) */}
       <div className="flex justify-center pt-1 pb-2">
         {showParentUnlock ? (
-          <div className="flex items-center gap-2 rounded-2xl bg-brand-50 border border-brand-200 px-3 py-2 text-xs font-bold">
+          <div className="flex flex-wrap items-center justify-center gap-2 rounded-2xl bg-brand-50 border border-brand-200 px-3 py-2 text-xs font-bold">
             <span className="text-brand-800">
-              {lang === 'ar' ? 'فتح كل الـ 50 مستوى لهذا العالم؟' : 'Unlock all 50 levels?'}
+              {isManuallyUnlocked
+                ? lang === 'ar'
+                  ? 'إعادة قفل المستويات غير المكتملة؟ (النجوم محفوظة)'
+                  : 'Re-lock unplayed levels? (Stars stay safe)'
+                : lang === 'ar'
+                ? 'فتح كل الـ 50 مستوى لهذا العالم؟'
+                : 'Unlock all 50 levels?'}
             </span>
             <button
               type="button"
               onClick={() => {
-                unlockAllLevelsUpTo(topicId, TOTAL_GAME_LEVELS);
+                if (isManuallyUnlocked) {
+                  relockLevels(topicId);
+                } else {
+                  unlockAllLevelsUpTo(topicId, TOTAL_GAME_LEVELS);
+                }
                 setShowParentUnlock(false);
               }}
-              className="rounded-xl bg-brand-600 px-3 py-1 text-white font-extrabold"
+              className={`rounded-xl px-3 py-1 text-white font-extrabold ${
+                isManuallyUnlocked ? 'bg-slate-700' : 'bg-brand-600'
+              }`}
             >
               {lang === 'ar' ? 'نعم' : 'Yes'}
             </button>
@@ -222,8 +240,19 @@ function LevelsContent() {
             onClick={() => setShowParentUnlock(true)}
             className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-400 hover:text-brand-600 transition"
           >
-            <Unlock className="h-3.5 w-3.5" />
-            {lang === 'ar' ? 'فتح كل المستويات (لولي الأمر)' : 'Unlock all levels (Parent)'}
+            {isManuallyUnlocked ? (
+              <>
+                <Lock className="h-3.5 w-3.5" />
+                {lang === 'ar'
+                  ? 'إعادة قفل المستويات غير المكتملة (لولي الأمر)'
+                  : 'Re-lock unplayed levels (Parent)'}
+              </>
+            ) : (
+              <>
+                <Unlock className="h-3.5 w-3.5" />
+                {lang === 'ar' ? 'فتح كل المستويات (لولي الأمر)' : 'Unlock all levels (Parent)'}
+              </>
+            )}
           </button>
         )}
       </div>

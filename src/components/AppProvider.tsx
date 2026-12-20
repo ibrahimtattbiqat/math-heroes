@@ -58,6 +58,7 @@ interface AppContextValue {
   unlockAvatar: (avatarId: string, cost: number) => boolean;
   selectAvatar: (avatarId: string) => void;
   unlockAllLevelsUpTo: (topic: TopicId, level: number) => void;
+  relockLevels: (topic: TopicId) => void;
   claimDailyChest: () => boolean;
   recordSpeedScore: (score: number) => boolean;
   addCustomVoice: (clip: CustomVoiceClip) => void;
@@ -296,6 +297,31 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [updateProgress]
   );
 
+  const relockLevels = useCallback(
+    (topic: TopicId) => {
+      updateProgress((prev) => {
+        const cur = prev.topicLevels[topic] ?? { highestUnlocked: 1, stars: {} };
+        const clearedLevels = Object.entries(cur.stars)
+          .filter(([, s]) => (s ?? 0) > 0)
+          .map(([k]) => Number(k))
+          .filter((n) => Number.isFinite(n));
+        const maxCleared = clearedLevels.length > 0 ? Math.max(...clearedLevels) : 0;
+        const naturalUnlocked = Math.min(50, Math.max(1, maxCleared + 1));
+        return {
+          ...prev,
+          topicLevels: {
+            ...prev.topicLevels,
+            [topic]: {
+              ...cur,
+              highestUnlocked: naturalUnlocked,
+            },
+          },
+        };
+      });
+    },
+    [updateProgress]
+  );
+
   const resolveMistake = useCallback(
     (mistakeId: string) => {
       updateProgress((prev) => ({
@@ -465,6 +491,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     unlockAvatar,
     selectAvatar,
     unlockAllLevelsUpTo,
+    relockLevels,
     claimDailyChest,
     recordSpeedScore,
     addCustomVoice,
