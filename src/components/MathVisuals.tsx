@@ -1,7 +1,7 @@
 'use client';
 
 import { formatDigits } from '@/lib/digits';
-import { DigitStyle, Lang, ShapeKind } from '@/lib/types';
+import { BilingualText, DigitStyle, Lang, ShapeKind } from '@/lib/types';
 
 /** Interactive-looking SVG Number Line with curved hopping arcs (frog hops + or -!) */
 export function NumberLineVisual({
@@ -295,6 +295,321 @@ export function MeasureVisual({
           </div>
         );
       })}
+    </div>
+  );
+}
+
+/** Standard die pip positions in a 0..100 box */
+const DICE_PIPS: Record<number, Array<[number, number]>> = {
+  0: [],
+  1: [[50, 50]],
+  2: [[28, 28], [72, 72]],
+  3: [[26, 26], [50, 50], [74, 74]],
+  4: [[28, 28], [72, 28], [28, 72], [72, 72]],
+  5: [[26, 26], [74, 26], [50, 50], [26, 74], [74, 74]],
+  6: [[28, 24], [72, 24], [28, 50], [72, 50], [28, 76], [72, 76]],
+};
+
+function DieTile({
+  count,
+  color = '#4F46E5',
+  size = 86,
+  dashedEmpty = false,
+}: {
+  count: number;
+  color?: string;
+  size?: number;
+  dashedEmpty?: boolean;
+}) {
+  const safe = Math.max(0, Math.min(6, count));
+  const pips = DICE_PIPS[safe] ?? [];
+  return (
+    <svg width={size} height={size} viewBox="0 0 100 100" className="drop-shadow-sm shrink-0">
+      <rect
+        x="6"
+        y="6"
+        width="88"
+        height="88"
+        rx="20"
+        fill={dashedEmpty ? '#F8FAFC' : '#FFFFFF'}
+        stroke={dashedEmpty ? '#94A3B8' : '#334155'}
+        strokeWidth="3.5"
+        strokeDasharray={dashedEmpty ? '7 5' : undefined}
+      />
+      {pips.map(([cx, cy], idx) => (
+        <circle key={idx} cx={cx} cy={cy} r="9.5" fill={color} />
+      ))}
+    </svg>
+  );
+}
+
+/**
+ * SubitizingDotsVisual: classic dice, domino pairs, or ten-frame-style dot patterns (1..10)
+ * for instant quantity recognition without counting one-by-one.
+ */
+export function SubitizingDotsVisual({
+  count,
+  secondCount,
+  pattern = 'dice',
+  target,
+}: {
+  count: number;
+  secondCount?: number;
+  pattern?: 'dice' | 'domino' | 'tenframe';
+  target?: number;
+}) {
+  if (pattern === 'tenframe') {
+    const slots = target === 5 ? 5 : 10;
+    const cols = 5;
+    const safeFilled = Math.max(0, Math.min(slots, count));
+    const safeSecond = secondCount !== undefined ? Math.max(0, Math.min(slots - safeFilled, secondCount)) : 0;
+    const w = 260;
+    const h = slots === 5 ? 58 : 108;
+    const cell = 44;
+    const gap = 6;
+    const offsetX = (w - (cols * cell + (cols - 1) * gap)) / 2;
+    const offsetY = 6;
+
+    return (
+      <div dir="ltr" className="mt-2 flex justify-center">
+        <div className="rounded-2xl bg-skyfun-50/80 border-2 border-skyfun-200 px-3 py-2">
+          <svg viewBox={`0 0 ${w} ${h}`} className="w-[240px] max-w-full h-auto select-none">
+            {Array.from({ length: slots }).map((_, i) => {
+              const col = i % cols;
+              const row = Math.floor(i / cols);
+              const x = offsetX + col * (cell + gap);
+              const y = offsetY + row * (cell + gap);
+              const isFirst = i < safeFilled;
+              const isSecond = !isFirst && i < safeFilled + safeSecond;
+              return (
+                <g key={i}>
+                  <rect
+                    x={x}
+                    y={y}
+                    width={cell}
+                    height={cell}
+                    rx="10"
+                    fill="#FFFFFF"
+                    stroke={isFirst || isSecond ? '#64748B' : '#CBD5E1'}
+                    strokeWidth="2"
+                    strokeDasharray={isFirst || isSecond ? undefined : '4 3'}
+                  />
+                  {isFirst && (
+                    <circle cx={x + cell / 2} cy={y + cell / 2} r="13" fill="#4F46E5" />
+                  )}
+                  {isSecond && (
+                    <circle cx={x + cell / 2} cy={y + cell / 2} r="13" fill="#F43F5E" />
+                  )}
+                  {!isFirst && !isSecond && target && (
+                    <circle
+                      cx={x + cell / 2}
+                      cy={y + cell / 2}
+                      r="11"
+                      fill="none"
+                      stroke="#F59E0B"
+                      strokeWidth="2"
+                      strokeDasharray="3 3"
+                    />
+                  )}
+                </g>
+              );
+            })}
+          </svg>
+        </div>
+      </div>
+    );
+  }
+
+  if (pattern === 'domino' || secondCount !== undefined || count > 6) {
+    const left =
+      secondCount !== undefined
+        ? Math.max(0, Math.min(6, count))
+        : count <= 6
+        ? count
+        : Math.min(6, Math.ceil(count / 2));
+    const right =
+      secondCount !== undefined
+        ? Math.max(0, Math.min(6, secondCount))
+        : count <= 6
+        ? 0
+        : Math.max(0, Math.min(6, count - left));
+
+    return (
+      <div dir="ltr" className="mt-2 flex justify-center">
+        <div className="inline-flex items-center gap-1 rounded-3xl bg-white border-[3px] border-slate-700 p-2 shadow-sm">
+          <svg width="176" height="86" viewBox="0 0 180 90" className="select-none">
+            <line x1="90" y1="8" x2="90" y2="82" stroke="#334155" strokeWidth="3.5" strokeLinecap="round" />
+            {(DICE_PIPS[left] ?? []).map(([cx, cy], idx) => (
+              <circle key={`l-${idx}`} cx={cx * 0.8 + 5} cy={cy * 0.82 + 4} r="8" fill="#4F46E5" />
+            ))}
+            {(DICE_PIPS[right] ?? []).map(([cx, cy], idx) => (
+              <circle key={`r-${idx}`} cx={cx * 0.8 + 95} cy={cy * 0.82 + 4} r="8" fill="#E11D48" />
+            ))}
+          </svg>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div dir="ltr" className="mt-2 flex justify-center">
+      <div className="rounded-3xl bg-indigo-50/70 border border-indigo-100 p-3">
+        <DieTile count={count} color="#4F46E5" size={96} />
+      </div>
+    </div>
+  );
+}
+
+/**
+ * NumberBondVisual: Singapore Math Whole ↔ Part + Part circle diagram with SVG lines.
+ * Pass `null` for whichever slot is the mystery `?`.
+ */
+export function NumberBondVisual({
+  whole,
+  partA,
+  partB,
+  digits,
+}: {
+  whole: number | null;
+  partA: number | null;
+  partB: number | null;
+  digits: DigitStyle;
+}) {
+  const renderNode = (
+    cx: number,
+    cy: number,
+    r: number,
+    val: number | null,
+    isWhole: boolean
+  ) => {
+    const isUnknown = val === null;
+    const fill = isUnknown ? '#FEF3C7' : isWhole ? '#EEF2FF' : '#ECFDF5';
+    const stroke = isUnknown ? '#D97706' : isWhole ? '#4F46E5' : '#059669';
+    const textFill = isUnknown ? '#B45309' : isWhole ? '#312E81' : '#065F46';
+    const text = isUnknown ? '?' : formatDigits(String(val), digits);
+    const fontSize = text.length >= 4 ? 14 : text.length === 3 ? 17 : 21;
+
+    return (
+      <g>
+        <circle
+          cx={cx}
+          cy={cy}
+          r={r}
+          fill={fill}
+          stroke={stroke}
+          strokeWidth="3.5"
+          strokeDasharray={isUnknown ? '6 4' : undefined}
+        />
+        <text
+          x={cx}
+          y={cy + fontSize * 0.34}
+          textAnchor="middle"
+          fontSize={fontSize}
+          fontWeight="900"
+          fill={textFill}
+        >
+          {text}
+        </text>
+      </g>
+    );
+  };
+
+  return (
+    <div dir="ltr" className="mt-2 flex justify-center">
+      <div className="rounded-2xl bg-slate-50/90 border border-slate-100 px-3 py-1.5">
+        <svg viewBox="0 0 240 132" className="w-[228px] max-w-full h-auto select-none">
+          {/* Connector lines */}
+          <line x1="120" y1="42" x2="62" y2="96" stroke="#94A3B8" strokeWidth="4" strokeLinecap="round" />
+          <line x1="120" y1="42" x2="178" y2="96" stroke="#94A3B8" strokeWidth="4" strokeLinecap="round" />
+          {renderNode(120, 34, 28, whole, true)}
+          {renderNode(62, 98, 26, partA, false)}
+          {renderNode(178, 98, 26, partB, false)}
+        </svg>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * BarModelVisual: Singapore Math proportional part-whole bar model
+ * for addition, subtraction, and word problems.
+ */
+export function BarModelVisual({
+  total,
+  parts,
+  digits,
+  lang,
+}: {
+  total: number | null;
+  parts: Array<{ value: number | null; label?: BilingualText; color?: string }>;
+  digits: DigitStyle;
+  lang: Lang;
+}) {
+  const defaultColors = ['#6366F1', '#10B981', '#F59E0B', '#F43F5E'];
+  const knownSum = parts.reduce((acc, p) => acc + (p.value && p.value > 0 ? p.value : 0), 0);
+  const effectiveTotal =
+    total && total > 0 ? Math.max(total, knownSum) : Math.max(knownSum, 1);
+
+  // Give unknown parts a balanced visual slice while keeping known parts proportional
+  const unknownCount = parts.filter((p) => p.value === null).length;
+  const remaining = Math.max(0, effectiveTotal - knownSum);
+  const fallbackUnknown = unknownCount > 0 ? Math.max(remaining / unknownCount, effectiveTotal * 0.25) : 0;
+
+  const rawWeights = parts.map((p) =>
+    p.value !== null && p.value > 0 ? p.value : fallbackUnknown || 1
+  );
+  const weightSum = rawWeights.reduce((a, b) => a + b, 0) || 1;
+  const pcts = rawWeights.map((w) => Math.max(18, (w / weightSum) * 100));
+  const pctSum = pcts.reduce((a, b) => a + b, 0) || 100;
+  const normalizedPcts = pcts.map((p) => (p / pctSum) * 100);
+
+  const totalText = total === null ? '?' : formatDigits(String(total), digits);
+
+  return (
+    <div dir="ltr" className="mt-2 rounded-2xl bg-slate-50/90 border border-slate-200/80 p-2.5 sm:p-3 space-y-1.5">
+      {/* Top Whole Bar Bracket */}
+      <div className="flex flex-col items-center">
+        <div
+          className={`inline-flex items-center justify-center rounded-lg px-2.5 py-0.5 text-xs sm:text-sm font-black border-2 ${
+            total === null
+              ? 'bg-amber-100 border-amber-500 border-dashed text-amber-800'
+              : 'bg-indigo-50 border-indigo-400 text-indigo-900'
+          }`}
+        >
+          {totalText}
+        </div>
+        <div className="w-full h-2 border-x-2 border-t-2 border-slate-400 rounded-t-md mt-1" />
+      </div>
+
+      {/* Proportional Parts Row */}
+      <div className="flex w-full h-11 sm:h-12 gap-1">
+        {parts.map((p, idx) => {
+          const isUnknown = p.value === null;
+          const bg = isUnknown ? '#FEF3C7' : p.color ?? defaultColors[idx % defaultColors.length];
+          const textColor = isUnknown ? 'text-amber-800' : 'text-white';
+          const borderClass = isUnknown
+            ? 'border-2 border-dashed border-amber-500'
+            : 'border border-black/10';
+          const labelTxt = p.label ? p.label[lang] : '';
+
+          return (
+            <div
+              key={idx}
+              style={{ width: `${normalizedPcts[idx]}%`, backgroundColor: bg }}
+              className={`h-full rounded-xl ${borderClass} ${textColor} flex flex-col items-center justify-center px-1 shadow-sm overflow-hidden`}
+            >
+              <span className="text-sm sm:text-base font-black leading-none">
+                {isUnknown ? '?' : formatDigits(String(p.value), digits)}
+              </span>
+              {labelTxt && (
+                <span className="text-[9px] sm:text-[10px] font-bold leading-none mt-0.5 opacity-95 truncate max-w-full">
+                  {labelTxt}
+                </span>
+              )}
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }

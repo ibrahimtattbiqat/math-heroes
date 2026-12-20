@@ -30,10 +30,13 @@ import { useApp } from '@/components/AppProvider';
 import { CelebrationOverlay } from '@/components/CelebrationOverlay';
 import { ClockFace } from '@/components/ClockFace';
 import {
+  BarModelVisual,
   MeasureVisual,
   MoneyVisual,
+  NumberBondVisual,
   NumberLineVisual,
   ShapeVisual,
+  SubitizingDotsVisual,
 } from '@/components/MathVisuals';
 import { NumericKeypad } from '@/components/NumericKeypad';
 import { ScratchpadDrawer } from '@/components/ScratchpadDrawer';
@@ -56,6 +59,7 @@ import {
   getLocalizedDisplay,
 } from '@/lib/math-engine';
 import { TOTAL_GAME_LEVELS, getAvatarById, isTreasureLevel } from '@/lib/rewards';
+import { getDueSrsItems, getSpiralCandidateTopics } from '@/lib/storage';
 import { AGE_GROUPS, GAME_WORLD_IDS, TOPICS } from '@/lib/topics';
 import { AgeGroupId, AnswerMode, DifficultyMode, Question, TopicId } from '@/lib/types';
 
@@ -87,7 +91,47 @@ function VisualAid({
     shapeColor,
     bills,
     measureItems,
+    subPattern,
+    subTarget,
+    nbWhole,
+    nbPartA,
+    nbPartB,
+    bmTotal,
+    bmParts,
   } = question.visual;
+
+  if (mode === 'subitizing') {
+    return (
+      <SubitizingDotsVisual
+        count={count}
+        secondCount={secondCount}
+        pattern={subPattern ?? 'dice'}
+        target={subTarget}
+      />
+    );
+  }
+
+  if (mode === 'numberbond' && nbWhole !== undefined && nbPartA !== undefined && nbPartB !== undefined) {
+    return (
+      <NumberBondVisual
+        whole={nbWhole}
+        partA={nbPartA}
+        partB={nbPartB}
+        digits={digits}
+      />
+    );
+  }
+
+  if (mode === 'barmodel' && bmTotal !== undefined && bmParts && bmParts.length > 0) {
+    return (
+      <BarModelVisual
+        total={bmTotal}
+        parts={bmParts}
+        digits={digits}
+        lang={lang}
+      />
+    );
+  }
 
   if (mode === 'numberline' && nlStart !== undefined && nlDelta !== undefined) {
     return (
@@ -370,6 +414,8 @@ function PracticeContent() {
   });
 
   const autoStartedRef = useRef(false);
+  const progressRef = useRef(progress);
+  progressRef.current = progress;
   const currentQuestion = questions[index];
 
   const pickAnswerStyle = useCallback(
@@ -386,7 +432,13 @@ function PracticeContent() {
   const startGameLevel = useCallback(
     (topic: TopicId, gLevel: number) => {
       const clamped = Math.max(1, Math.min(TOTAL_GAME_LEVELS, gLevel));
-      const list = generateGameLevelSession(topic, clamped);
+      const snap = progressRef.current;
+      const dueSrs = getDueSrsItems(snap).map((it) => it.question);
+      const spiralTopics = getSpiralCandidateTopics(snap);
+      const list = generateGameLevelSession(topic, clamped, {
+        dueSrs,
+        spiralTopics,
+      });
       recentKeysRef.current = list.map((q) => `${q.topic}:${q.display}`);
       retriedIdsRef.current = new Set();
       setSelectedTopic(topic);
@@ -486,10 +538,47 @@ function PracticeContent() {
     setPhase('playing');
   }, [progress.mistakes, pickAnswerStyle]);
 
+  const startSrsReview = useCallback(() => {
+    const due = getDueSrsItems(progressRef.current).slice(0, 12);
+    if (due.length === 0) return;
+    const list: Question[] = due.map((it) => ({
+      ...it.question,
+      isReview: true,
+      reviewKind: 'srs',
+    }));
+    setActiveGameLevel(null);
+    setIsSpeedMode(false);
+    setIsEndless(false);
+    setAnsweredCount(0);
+    setIsReviewMode(true);
+    setReviewMistakeIds([]);
+    setQuestions(list);
+    setIndex(0);
+    setScore(0);
+    setStreak(0);
+    setWrongStreak(0);
+    setInputValue('');
+    setSelectedWordTokens([]);
+    setSelectedLetterIndices([]);
+    setShowHint(false);
+    setAnswered(false);
+    setStartTime(Date.now());
+    setCurrentAnswerMode(pickAnswerStyle(list[0], 'mixed'));
+    setPhase('playing');
+  }, [pickAnswerStyle]);
+
   // Read URL params once hydrated
   useEffect(() => {
     if (!hydrated || autoStartedRef.current) return;
     const review = searchParams.get('review');
+    if (review === 'srs') {
+      const due = getDueSrsItems(progressRef.current);
+      if (due.length > 0) {
+        autoStartedRef.current = true;
+        startSrsReview();
+        return;
+      }
+    }
     if (review === 'mistakes' && progress.mistakes.length > 0) {
       autoStartedRef.current = true;
       startMistakeReview();
@@ -547,7 +636,7 @@ function PracticeContent() {
       autoStartedRef.current = true;
       startSession({ age: effAge, topic: effTopic, mode: effMode, count: effCount });
     }
-  }, [hydrated, searchParams, savedAge, progress.mistakes.length, startSession, startGameLevel, startMistakeReview]);
+  }, [hydrated, searchParams, savedAge, progress.mistakes.length, startSession, startGameLevel, startMistakeReview, startSrsReview]);
 
   const availableTopics = GAME_WORLD_IDS;
 
@@ -1226,6 +1315,18 @@ function PracticeContent() {
               <TopicIcon name={topicMeta.icon} className="h-3 w-3" />
               <span>{topicMeta.shortName[lang]}</span>
             </div>
+            {currentQuestion.isReview && (
+              <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-50 border border-amber-200 px-2 py-0.5 text-[10px] font-extrabold text-amber-700">
+                <RotateCcw className="h-2.5 w-2.5" />
+                {currentQuestion.reviewKind === 'srs'
+                  ? lang === 'ar'
+                    ? 'مراجعة'
+                    : 'Review'
+                  : lang === 'ar'
+                  ? 'تثبيت'
+                  : 'Spiral'}
+              </span>
+            )}
           </div>
 
           <div className="flex items-center gap-1.5">
@@ -1284,7 +1385,12 @@ function PracticeContent() {
           currentQuestion.visual?.mode !== 'count' &&
           currentQuestion.visual?.mode !== 'shape' &&
           currentQuestion.visual?.mode !== 'measure' &&
-          currentQuestion.visual?.mode !== 'money' && (
+          currentQuestion.visual?.mode !== 'money' &&
+          !(
+            (currentQuestion.visual?.mode === 'subitizing' ||
+              currentQuestion.visual?.mode === 'numberbond') &&
+            currentQuestion.display === '?'
+          ) && (
             <div
               dir={currentQuestion.displayLtr ? 'ltr' : lang === 'ar' ? 'rtl' : 'ltr'}
               className={`mt-2 rounded-2xl bg-slate-50 border border-slate-100 px-2.5 py-3 sm:py-4 text-center font-black text-slate-900 select-text ${
@@ -1379,6 +1485,8 @@ function PracticeContent() {
               className={`grid gap-2 ${
                 currentQuestion.topic === 'number_to_words'
                   ? 'grid-cols-1'
+                  : currentQuestion.topic === 'fact_families' && currentQuestion.inputKind === 'symbol'
+                  ? 'grid-cols-1 sm:grid-cols-2'
                   : currentQuestion.inputKind === 'symbol'
                   ? 'grid-cols-1 sm:grid-cols-3'
                   : 'grid-cols-2'

@@ -4,10 +4,95 @@ import {
   MistakeItem,
   Question,
   SessionRecord,
+  SrsItem,
   TopicId,
   UserPreferences,
   UserProgress,
 } from './types';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const SRS_INTERVALS_MS: Record<1 | 2 | 3 | 4 | 5, number> = {
+  1: 0,           // Immediately due for reinforcement
+  2: 1 * DAY_MS,  // 1 day
+  3: 3 * DAY_MS,  // 3 days
+  4: 7 * DAY_MS,  // 7 days
+  5: 21 * DAY_MS, // 21 days (mastered!)
+};
+const MAX_SRS_ITEMS = 80;
+
+export function makeSrsKey(q: Question): string {
+  return `${q.topic}:${q.display}:${q.answer}`;
+}
+
+export function getDueSrsItems(progress: UserProgress, now = Date.now()): SrsItem[] {
+  const queue = Array.isArray(progress.srsQueue) ? progress.srsQueue : [];
+  return queue
+    .filter((item) => item && item.question && item.nextReviewAt <= now)
+    .sort((a, b) => a.box - b.box || a.nextReviewAt - b.nextReviewAt);
+}
+
+export function getSpiralCandidateTopics(progress: UserProgress): Array<Exclude<TopicId, 'mixed'>> {
+  const entries = Object.entries(progress.topicStats ?? {})
+    .filter(([, st]) => st && st.attempted >= 2)
+    .map(([tid, st]) => ({
+      topic: tid as Exclude<TopicId, 'mixed'>,
+      acc: (st?.correct ?? 0) / Math.max(1, st?.attempted ?? 1),
+      attempted: st?.attempted ?? 0,
+    }))
+    // Prioritize weaker topics first, then previously practiced topics
+    .sort((a, b) => a.acc - b.acc || b.attempted - a.attempted);
+  return entries.map((e) => e.topic);
+}
+
+function updateSrsQueue(
+  prevQueue: SrsItem[] | undefined,
+  question: Question,
+  isCorrect: boolean,
+  now = Date.now()
+): SrsItem[] {
+  const queue = Array.isArray(prevQueue) ? [...prevQueue] : [];
+  const key = makeSrsKey(question);
+  const idx = queue.findIndex((it) => it.key === key);
+
+  // Clean snapshot without transient review flags
+  const cleanQuestion: Question = {
+    ...question,
+    isReview: undefined,
+    reviewKind: undefined,
+  };
+
+  if (!isCorrect) {
+    // Missed item enters / drops to Box 1 (due right away for reinforcement)
+    const updated: SrsItem = {
+      key,
+      question: cleanQuestion,
+      box: 1,
+      nextReviewAt: now + SRS_INTERVALS_MS[1],
+      lastSeenAt: now,
+      lapses: idx >= 0 ? queue[idx].lapses + 1 : 1,
+    };
+    if (idx >= 0) queue[idx] = updated;
+    else queue.unshift(updated);
+  } else if (idx >= 0) {
+    // Correct review promotes Leitner box 1 -> 2 -> 3 -> 4 -> 5
+    const cur = queue[idx];
+    const nextBox = Math.min(5, cur.box + 1) as 1 | 2 | 3 | 4 | 5;
+    queue[idx] = {
+      ...cur,
+      question: cleanQuestion,
+      box: nextBox,
+      nextReviewAt: now + SRS_INTERVALS_MS[nextBox],
+      lastSeenAt: now,
+    };
+  } else {
+    // Already correct on first encounter — no need to bloat queue
+    return queue;
+  }
+
+  return queue
+    .sort((a, b) => a.nextReviewAt - b.nextReviewAt || b.lastSeenAt - a.lastSeenAt)
+    .slice(0, MAX_SRS_ITEMS);
+}
 
 const STORAGE_KEY = 'math_heroes_progress_v1';
 
@@ -63,6 +148,7 @@ export const DEFAULT_PROGRESS: UserProgress = {
   topicLevels: {},
   unlockedAvatars: ['hero_star'],
   mistakes: [],
+  srsQueue: [],
   sessions: [],
   unlockedBadges: [],
   tracedCount: 0,
@@ -113,6 +199,7 @@ export function loadProgress(): UserProgress {
           ? parsed.unlockedAvatars
           : ['hero_star'],
       mistakes: Array.isArray(parsed.mistakes) ? parsed.mistakes.slice(0, 60) : [],
+      srsQueue: Array.isArray(parsed.srsQueue) ? parsed.srsQueue.slice(0, MAX_SRS_ITEMS) : [],
       sessions: Array.isArray(parsed.sessions) ? parsed.sessions.slice(0, 40) : [],
       unlockedBadges: Array.isArray(parsed.unlockedBadges) ? parsed.unlockedBadges : [],
       preferences: {
@@ -216,6 +303,9 @@ export function applyAnswerToProgress(
     question.topic === 'number_to_words';
   const isVisualQ =
     question.topic === 'count_objects' ||
+    question.topic === 'subitizing' ||
+    question.topic === 'number_bonds' ||
+    question.topic === 'fact_families' ||
     question.topic === 'shapes' ||
     question.topic === 'money' ||
     question.topic === 'measurement' ||
@@ -247,6 +337,7 @@ export function applyAnswerToProgress(
       [question.topic]: nextTopic,
     },
     mistakes,
+    srsQueue: updateSrsQueue(prev.srsQueue, question, isCorrect),
   };
 
   const newlyUnlocked = evaluateNewBadges(nextBase);

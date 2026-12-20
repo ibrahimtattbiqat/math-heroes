@@ -10,6 +10,7 @@ import {
   Gift,
   Grid3x3,
   Play,
+  RotateCcw,
   Shuffle,
   Star,
   Timer,
@@ -20,6 +21,7 @@ import { TopicIcon } from '@/components/TopicIcon';
 import { getFirstName, playCelebrateSound } from '@/lib/audio';
 import { formatDigits } from '@/lib/digits';
 import { TOTAL_GAME_LEVELS, getAvatarById } from '@/lib/rewards';
+import { getDueSrsItems } from '@/lib/storage';
 import { GAME_WORLD_IDS, TOPICS } from '@/lib/topics';
 import { TopicId } from '@/lib/types';
 
@@ -101,6 +103,7 @@ export default function HomePage() {
   const { lang, digits, sound, progress, claimDailyChest } = useApp();
   const [showMore, setShowMore] = useState(false);
   const [showQuests, setShowQuests] = useState(false);
+  const dueSrsCount = getDueSrsItems(progress).length;
 
   const firstName = getFirstName(progress.preferences.childName, lang);
   const avatar = getAvatarById(progress.preferences.activeAvatar);
@@ -184,6 +187,23 @@ export default function HomePage() {
           </Link>
         </div>
       </section>
+
+      {/* Calm Due Review Pill — shown only when SRS items are due */}
+      {dueSrsCount > 0 && (
+        <div className="flex justify-center">
+          <Link
+            href="/practice?review=srs"
+            className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 border border-amber-300 px-3.5 py-1.5 text-xs font-extrabold text-amber-800 shadow-sm active:scale-[0.96] transition-transform"
+          >
+            <RotateCcw className="h-3.5 w-3.5 text-amber-600" />
+            <span>
+              {lang === 'ar'
+                ? `مراجعة سريعة جاهزة (${formatDigits(dueSrsCount, digits)})`
+                : `Due Review (${dueSrsCount})`}
+            </span>
+          </Link>
+        </div>
+      )}
 
       {/* Sleek Collapsible Daily Quests Bar + Quick Bonus Tools */}
       <div className="space-y-2">

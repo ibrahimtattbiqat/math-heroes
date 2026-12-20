@@ -88,24 +88,59 @@ const PATTERN_PAIRS: string[][] = [
 const AR_NAMES = ['أحمد', 'سارة', 'يوسف', 'مريم', 'عمر', 'ليلى', 'آدم', 'نور', 'كريم', 'هنا'];
 const EN_NAMES = ['Adam', 'Sara', 'Youssef', 'Mariam', 'Omar', 'Laila', 'Nour', 'Karim', 'Hana', 'Zaid'];
 
-function makeNumberChoices(answer: number, spread = 4, allowNegative = false): Array<{ value: string; label: BilingualText }> {
+function swapTensOnes(n: number): number | null {
+  const abs = Math.abs(Math.round(n));
+  if (abs < 12 || abs > 99) return null;
+  const tens = Math.floor(abs / 10);
+  const ones = abs % 10;
+  if (tens === ones || ones === 0) return null;
+  const swapped = ones * 10 + tens;
+  return n < 0 ? -swapped : swapped;
+}
+
+/**
+ * Generates diagnostic plausible-error choices (±1 off-by-one, wrong operation,
+ * regrouping ±10, tens/ones swap) instead of purely random distractors.
+ */
+function makeDiagnosticNumberChoices(
+  answer: number,
+  diagnostics: Array<number | null | undefined> = [],
+  spread = 4,
+  allowNegative = false
+): Array<{ value: string; label: BilingualText }> {
   const values = new Set<number>([answer]);
-  const offsets = shuffle([1, -1, 2, -2, 3, -3, 5, -5, 10, -10, spread, -spread]);
-  for (const off of offsets) {
-    if (values.size >= 4) break;
-    const candidate = answer + off;
-    if (!allowNegative && candidate < 0) continue;
-    values.add(candidate);
+  const addCandidate = (c: number | null | undefined) => {
+    if (c === null || c === undefined || !Number.isFinite(c)) return;
+    const rounded = Math.round(c);
+    if (!allowNegative && rounded < 0) return;
+    if (values.size < 4 && rounded !== answer) values.add(rounded);
+  };
+
+  // Prioritize explicit diagnostic errors first (e.g. wrong op, missing regroup, near-miss)
+  for (const d of shuffle(diagnostics.filter((x): x is number => x !== null && x !== undefined))) {
+    addCandidate(d);
+  }
+  // Always consider tens/ones swap for 2-digit numbers when appropriate
+  if (values.size < 4) addCandidate(swapTensOnes(answer));
+  // Common kid error: off-by-one ±1
+  for (const off of shuffle([1, -1])) addCandidate(answer + off);
+  // Regrouping slip ±10 or small spread offsets
+  for (const off of shuffle([2, -2, 10, -10, spread, -spread, 3, -3, 5, -5])) {
+    addCandidate(answer + off);
   }
   let guard = 1;
   while (values.size < 4) {
-    values.add(answer + guard);
+    addCandidate(answer + guard);
     guard++;
   }
   return shuffle(Array.from(values)).map((v) => ({
     value: String(v),
     label: { ar: String(v), en: String(v) },
   }));
+}
+
+function makeNumberChoices(answer: number, spread = 4, allowNegative = false): Array<{ value: string; label: BilingualText }> {
+  return makeDiagnosticNumberChoices(answer, [], spread, allowNegative);
 }
 
 function makeDecimalChoices(answer: number): Array<{ value: string; label: BilingualText }> {
@@ -600,17 +635,51 @@ function genAddition(ageGroup: AgeGroupId, level: Level): Question {
   }
 
   const showVisual = ageGroup === 'explorers' && level <= 2 && a <= 9 && b <= 9;
-  const useNumberLine = ageGroup === 'explorers' && level <= 3 && sum <= 20 && b <= 8 && Math.random() < 0.45;
+  const isMakeTenBridge = a >= 2 && a <= 9 && b >= 2 && b <= 9 && a + b > 10;
+  const big = Math.max(a, b);
+  const small = Math.min(a, b);
+  const toTen = 10 - big;
+  const remAfterTen = small - toTen;
+
+  const visualRoll = Math.random();
+  const useNumberBond = ageGroup === 'explorers' && level <= 3 && sum <= 20 && visualRoll < 0.30;
+  const useNumberLine =
+    !useNumberBond && ageGroup === 'explorers' && level <= 3 && sum <= 20 && b <= 8 && visualRoll < 0.65;
+
+  const wrongOpDiag = a !== b ? Math.abs(a - b) : null;
+  const regroupSlip = sum >= 10 ? sum - 10 : null;
+  const bridgeHintAr = isMakeTenBridge
+    ? `طريقة تكوين العشرة: ${big} + ${toTen} = 10، ثم 10 + ${remAfterTen} = ؟`
+    : `ابدأ بالرقم الأكبر (${big}) وعدّ للأمام بمقدار ${small}.`;
+  const bridgeHintEn = isMakeTenBridge
+    ? `Make-10 trick: ${big} + ${toTen} = 10, then 10 + ${remAfterTen} = ?`
+    : `Start at the bigger number (${big}) and count up ${small}.`;
+  const bridgeExplainAr = isMakeTenBridge
+    ? `تكوين العشرة: ${big} + ${toTen} = 10، ثم 10 + ${remAfterTen} = ${sum} (إذن ${a} + ${b} = ${sum})`
+    : `${a} + ${b} = ${sum} (بإضافة ${b} إلى ${a} نحصل على ${sum})`;
+  const bridgeExplainEn = isMakeTenBridge
+    ? `Make 10: ${big} + ${toTen} = 10, then 10 + ${remAfterTen} = ${sum} (${a} + ${b} = ${sum})`
+    : `${a} + ${b} = ${sum} (adding ${b} to ${a} gives ${sum})`;
 
   return {
     id: uid(),
     topic: 'addition',
     ageGroup,
     level,
-    prompt: useNumberLine
+    prompt: useNumberBond
+      ? {
+          ar: 'أكمل رابط العدد (الكل = الجزء + الجزء):',
+          en: 'Complete the Number Bond (whole = part + part):',
+        }
+      : useNumberLine
       ? {
           ar: 'ساعد الضفدع يقفز على خط الأعداد:',
           en: 'Jump forward on the number line:',
+        }
+      : isMakeTenBridge
+      ? {
+          ar: 'احسب باستخدام حيلة تكوين العشرة:',
+          en: 'Add using the Make-10 bridge:',
         }
       : {
           ar: 'احسب ناتج الجمع:',
@@ -618,7 +687,9 @@ function genAddition(ageGroup: AgeGroupId, level: Level): Question {
         },
     display: `${a} + ${b} = ?`,
     displayLtr: true,
-    visual: useNumberLine
+    visual: useNumberBond
+      ? { emoji: '🟢', count: sum, mode: 'numberbond', nbWhole: null, nbPartA: a, nbPartB: b }
+      : useNumberLine
       ? { emoji: '🐸', count: a, mode: 'numberline', nlStart: a, nlDelta: b, nlMax: sum <= 12 ? 12 : 20 }
       : showVisual
       ? { emoji: pick(COUNT_EMOJIS), count: a, operator: '+', secondCount: b }
@@ -626,14 +697,18 @@ function genAddition(ageGroup: AgeGroupId, level: Level): Question {
     inputKind: 'number',
     answer: String(sum),
     answerDisplay: { ar: String(sum), en: String(sum) },
-    choices: makeNumberChoices(sum, Math.max(2, Math.round(sum * 0.1))),
+    choices: makeDiagnosticNumberChoices(
+      sum,
+      [sum + 1, sum - 1, wrongOpDiag, regroupSlip, swapTensOnes(sum)],
+      Math.max(2, Math.round(sum * 0.1))
+    ),
     hint: {
-      ar: `ابدأ بالرقم الأكبر (${Math.max(a, b)}) وعدّ للأمام بمقدار ${Math.min(a, b)}.`,
-      en: `Start at the bigger number (${Math.max(a, b)}) and count up ${Math.min(a, b)}.`,
+      ar: bridgeHintAr,
+      en: bridgeHintEn,
     },
     explanation: {
-      ar: `${a} + ${b} = ${sum} (بإضافة ${b} إلى ${a} نحصل على ${sum})`,
-      en: `${a} + ${b} = ${sum} (adding ${b} to ${a} gives ${sum})`,
+      ar: bridgeExplainAr,
+      en: bridgeExplainEn,
     },
     worksheetSpace: 'short',
   };
@@ -701,14 +776,22 @@ function genSubtraction(ageGroup: AgeGroupId, level: Level): Question {
   }
 
   const showVisual = ageGroup === 'explorers' && level <= 2 && a <= 10 && b <= 9;
-  const useNumberLine = ageGroup === 'explorers' && level <= 3 && a <= 20 && b <= 8 && Math.random() < 0.45;
+  const subVisualRoll = Math.random();
+  const useNumberBond = ageGroup === 'explorers' && level <= 3 && a <= 20 && subVisualRoll < 0.30;
+  const useNumberLine =
+    !useNumberBond && ageGroup === 'explorers' && level <= 3 && a <= 20 && b <= 8 && subVisualRoll < 0.65;
 
   return {
     id: uid(),
     topic: 'subtraction',
     ageGroup,
     level,
-    prompt: useNumberLine
+    prompt: useNumberBond
+      ? {
+          ar: 'أوجد الجزء الناقص في رابط العدد:',
+          en: 'Find the missing part in the Number Bond:',
+        }
+      : useNumberLine
       ? {
           ar: 'اقفز للخلف على خط الأعداد:',
           en: 'Jump back on the number line:',
@@ -719,7 +802,9 @@ function genSubtraction(ageGroup: AgeGroupId, level: Level): Question {
         },
     display: `${a} − ${b} = ?`,
     displayLtr: true,
-    visual: useNumberLine
+    visual: useNumberBond
+      ? { emoji: '🟢', count: a, mode: 'numberbond', nbWhole: a, nbPartA: b, nbPartB: null }
+      : useNumberLine
       ? { emoji: '🚀', count: a, mode: 'numberline', nlStart: a, nlDelta: -b, nlMax: a <= 12 ? 12 : 20 }
       : showVisual
       ? { emoji: pick(COUNT_EMOJIS), count: a, operator: '-', crossed: b }
@@ -727,7 +812,11 @@ function genSubtraction(ageGroup: AgeGroupId, level: Level): Question {
     inputKind: 'number',
     answer: String(diff),
     answerDisplay: { ar: String(diff), en: String(diff) },
-    choices: makeNumberChoices(diff, Math.max(2, Math.round(a * 0.08))),
+    choices: makeDiagnosticNumberChoices(
+      diff,
+      [diff + 1, diff - 1, a + b, swapTensOnes(diff)],
+      Math.max(2, Math.round(a * 0.08))
+    ),
     hint: {
       ar: `ابدأ من ${a} وارجع للخلف ${b} خطوات، أو اسأل: كم نضيف لـ ${b} لنصل إلى ${a}؟`,
       en: `Count back ${b} from ${a}, or ask: ${b} + ? = ${a}.`,
@@ -802,7 +891,11 @@ function genMultiplication(ageGroup: AgeGroupId, level: Level): Question {
     inputKind: 'number',
     answer: String(ans),
     answerDisplay: { ar: String(ans), en: String(ans) },
-    choices: makeNumberChoices(ans, Math.max(a, b)),
+    choices: makeDiagnosticNumberChoices(
+      ans,
+      [ans + a, ans - a, ans + b, ans - b, a + b],
+      Math.max(a, b)
+    ),
     hint: {
       ar: `الضرب يعني جمع ${a} مع نفسه ${b} مرات.`,
       en: `Multiplying means adding ${a} to itself ${b} times.`,
@@ -867,7 +960,11 @@ function genDivision(ageGroup: AgeGroupId, level: Level): Question {
     inputKind: 'number',
     answer: String(quotient),
     answerDisplay: { ar: String(quotient), en: String(quotient) },
-    choices: makeNumberChoices(quotient, 2),
+    choices: makeDiagnosticNumberChoices(
+      quotient,
+      [quotient + 1, quotient - 1, dividend - divisor, divisor],
+      2
+    ),
     hint: {
       ar: `اسأل نفسك: ${divisor} × كم = ${dividend}؟`,
       en: `Think backwards: ${divisor} × ? = ${dividend}`,
@@ -2201,6 +2298,87 @@ function genWordProblems(ageGroup: AgeGroupId, level: Level): Question {
   const arName = pick(AR_NAMES);
   const enName = pick(EN_NAMES);
 
+  // Explorers 1-step visual Bar Model stories
+  if (ageGroup === 'explorers') {
+    const isAdd = Math.random() < 0.55;
+    const a = randInt(2, level <= 2 ? 8 : 15);
+    const b = randInt(2, level <= 2 ? 7 : 12);
+    if (isAdd) {
+      const total = a + b;
+      return {
+        id: uid(),
+        topic: 'word_problems',
+        ageGroup,
+        level,
+        prompt: {
+          ar: `مع ${arName} ${a} نجمة، وأعطاه صديقه ${b} نجمة أخرى. كم نجمة معه الآن؟`,
+          en: `${enName} has ${a} stars and gets ${b} more. How many stars in total?`,
+        },
+        display: `${a} + ${b} = ?`,
+        displayLtr: true,
+        visual: {
+          emoji: '⭐',
+          count: total,
+          mode: 'barmodel',
+          bmTotal: null,
+          bmParts: [
+            { value: a, label: { ar: 'كان معه', en: 'Had' }, color: '#6366F1' },
+            { value: b, label: { ar: 'أُضيف', en: 'Got' }, color: '#10B981' },
+          ],
+        },
+        inputKind: 'number',
+        answer: String(total),
+        answerDisplay: { ar: String(total), en: String(total) },
+        choices: makeDiagnosticNumberChoices(total, [Math.abs(a - b), total + 1, total - 1], 2),
+        hint: {
+          ar: `الشريط الكامل في الأعلى يساوي مجموع الجزأين (${a} + ${b}).`,
+          en: `The whole bar on top equals both parts combined (${a} + ${b}).`,
+        },
+        explanation: {
+          ar: `${a} + ${b} = ${total}`,
+          en: `${a} + ${b} = ${total}`,
+        },
+        worksheetSpace: 'line',
+      };
+    }
+    const whole = a + b;
+    return {
+      id: uid(),
+      topic: 'word_problems',
+      ageGroup,
+      level,
+      prompt: {
+        ar: `كان في السلة ${whole} تفاحة، أكل ${arName} ${a} تفاحات. كم تفاحة بقيت؟`,
+        en: `There were ${whole} apples in a basket. ${enName} ate ${a}. How many are left?`,
+      },
+      display: `${whole} − ${a} = ?`,
+      displayLtr: true,
+      visual: {
+        emoji: '🍎',
+        count: whole,
+        mode: 'barmodel',
+        bmTotal: whole,
+        bmParts: [
+          { value: a, label: { ar: 'أُكلت', en: 'Ate' }, color: '#F43F5E' },
+          { value: null, label: { ar: 'الباقي', en: 'Left' }, color: '#10B981' },
+        ],
+      },
+      inputKind: 'number',
+      answer: String(b),
+      answerDisplay: { ar: String(b), en: String(b) },
+      choices: makeDiagnosticNumberChoices(b, [whole + a, b + 1, b - 1], 2),
+      hint: {
+        ar: `انظر للشريط: الكل (${whole}) ناقص الجزء (${a}) يساوي الجزء المفقود.`,
+        en: `Look at the bar: Whole (${whole}) minus part (${a}) equals the missing part.`,
+      },
+      explanation: {
+        ar: `${whole} − ${a} = ${b}`,
+        en: `${whole} − ${a} = ${b}`,
+      },
+      worksheetSpace: 'line',
+    };
+  }
+
   if (ageGroup === 'champions') {
     const kind = pick(['buy', 'share', 'books', 'change', 'boxes', 'reading'] as const);
     if (kind === 'change') {
@@ -2219,10 +2397,28 @@ function genWordProblems(ageGroup: AgeGroupId, level: Level): Question {
         },
         display: `${paid} − (${item1} + ${item2})`,
         displayLtr: true,
+        visual:
+          level <= 3
+            ? {
+                emoji: '💰',
+                count: paid,
+                mode: 'barmodel',
+                bmTotal: paid,
+                bmParts: [
+                  { value: item1, label: { ar: 'لعبة', en: 'Toy' }, color: '#6366F1' },
+                  { value: item2, label: { ar: 'قلم', en: 'Pen' }, color: '#F59E0B' },
+                  { value: null, label: { ar: 'الباقي', en: 'Left' }, color: '#10B981' },
+                ],
+              }
+            : undefined,
         inputKind: 'number',
         answer: String(ans),
         answerDisplay: { ar: String(ans), en: String(ans) },
-        choices: makeNumberChoices(ans, 5),
+        choices: makeDiagnosticNumberChoices(
+          ans,
+          [paid - item1, paid - item2, item1 + item2, ans + 10],
+          5
+        ),
         hint: { ar: `اجمع سعر المشتريات أولاً ثم اطرح من ${paid}.`, en: `Add the two prices first, then subtract from ${paid}.` },
         explanation: {
           ar: `${item1} + ${item2} = ${item1 + item2}، ثم ${paid} − ${item1 + item2} = ${ans}`,
@@ -2247,10 +2443,27 @@ function genWordProblems(ageGroup: AgeGroupId, level: Level): Question {
         },
         display: `${boxes} × ${perBox} + ${extra}`,
         displayLtr: true,
+        visual:
+          level <= 3
+            ? {
+                emoji: '✏️',
+                count: ans,
+                mode: 'barmodel',
+                bmTotal: null,
+                bmParts: [
+                  { value: boxes * perBox, label: { ar: `${boxes}×${perBox}`, en: `${boxes}×${perBox}` }, color: '#6366F1' },
+                  { value: extra, label: { ar: 'إضافي', en: 'Extra' }, color: '#10B981' },
+                ],
+              }
+            : undefined,
         inputKind: 'number',
         answer: String(ans),
         answerDisplay: { ar: String(ans), en: String(ans) },
-        choices: makeNumberChoices(ans, perBox),
+        choices: makeDiagnosticNumberChoices(
+          ans,
+          [boxes * perBox, boxes + perBox + extra, ans + perBox, ans - extra],
+          perBox
+        ),
         hint: { ar: `اضرب ${boxes} × ${perBox} ثم أضف ${extra}.`, en: `Multiply ${boxes} × ${perBox}, then add ${extra}.` },
         explanation: {
           ar: `${boxes} × ${perBox} = ${boxes * perBox}، ثم + ${extra} = ${ans}`,
@@ -2277,7 +2490,11 @@ function genWordProblems(ageGroup: AgeGroupId, level: Level): Question {
         inputKind: 'number',
         answer: String(ans),
         answerDisplay: { ar: String(ans), en: String(ans) },
-        choices: makeNumberChoices(ans, pagesPerDay),
+        choices: makeDiagnosticNumberChoices(
+          ans,
+          [pagesPerDay + days, ans - pagesPerDay, ans + pagesPerDay],
+          pagesPerDay
+        ),
         hint: { ar: 'اضرب عدد الصفحات اليومية في عدد الأيام.', en: 'Multiply pages per day by the number of days.' },
         explanation: {
           ar: `${pagesPerDay} × ${days} = ${ans} صفحة`,
@@ -2290,6 +2507,7 @@ function genWordProblems(ageGroup: AgeGroupId, level: Level): Question {
       const price = randInt(5, 15 + level * 4);
       const qty = randInt(3, 9);
       const ans = price * qty;
+      const showBar = level <= 3 && qty <= 4;
       return {
         id: uid(),
         topic: 'word_problems',
@@ -2301,10 +2519,26 @@ function genWordProblems(ageGroup: AgeGroupId, level: Level): Question {
         },
         display: `${qty} × ${price}`,
         displayLtr: true,
+        visual: showBar
+          ? {
+              emoji: '📓',
+              count: ans,
+              mode: 'barmodel',
+              bmTotal: null,
+              bmParts: Array.from({ length: qty }).map(() => ({
+                value: price,
+                color: '#6366F1',
+              })),
+            }
+          : undefined,
         inputKind: 'number',
         answer: String(ans),
         answerDisplay: { ar: `${ans}`, en: `${ans}` },
-        choices: makeNumberChoices(ans, price),
+        choices: makeDiagnosticNumberChoices(
+          ans,
+          [price + qty, ans + price, ans - price],
+          price
+        ),
         hint: {
           ar: 'اضرب عدد الدفاتر في سعر الدفتر الواحد.',
           en: 'Multiply the number of notebooks by the price of one.',
@@ -2320,6 +2554,7 @@ function genWordProblems(ageGroup: AgeGroupId, level: Level): Question {
       const kids = randInt(3, 8);
       const each = randInt(4, 12);
       const total = kids * each;
+      const showBar = level <= 3 && kids <= 4;
       return {
         id: uid(),
         topic: 'word_problems',
@@ -2331,10 +2566,21 @@ function genWordProblems(ageGroup: AgeGroupId, level: Level): Question {
         },
         display: `${total} ÷ ${kids}`,
         displayLtr: true,
+        visual: showBar
+          ? {
+              emoji: '🍬',
+              count: total,
+              mode: 'barmodel',
+              bmTotal: total,
+              bmParts: Array.from({ length: kids }).map(() => ({
+                value: null,
+              })),
+            }
+          : undefined,
         inputKind: 'number',
         answer: String(each),
         answerDisplay: { ar: String(each), en: String(each) },
-        choices: makeNumberChoices(each, 2),
+        choices: makeDiagnosticNumberChoices(each, [each + 1, each - 1, total - kids], 2),
         hint: {
           ar: 'التوزيع بالتساوي يعني عملية قسمة.',
           en: 'Sharing equally means dividing.',
@@ -2361,10 +2607,23 @@ function genWordProblems(ageGroup: AgeGroupId, level: Level): Question {
       },
       display: `${start} + ${bought} − ${gave}`,
       displayLtr: true,
+      visual:
+        level <= 3
+          ? {
+              emoji: '📚',
+              count: start + bought,
+              mode: 'barmodel',
+              bmTotal: start + bought,
+              bmParts: [
+                { value: gave, label: { ar: 'أهدى', en: 'Gave' }, color: '#F43F5E' },
+                { value: null, label: { ar: 'الباقي', en: 'Left' }, color: '#10B981' },
+              ],
+            }
+          : undefined,
       inputKind: 'number',
       answer: String(ans),
       answerDisplay: { ar: String(ans), en: String(ans) },
-      choices: makeNumberChoices(ans, 5),
+      choices: makeDiagnosticNumberChoices(ans, [start + bought, start - gave, start + bought + gave], 5),
       hint: {
         ar: 'اجمع الكتب الجديدة أولاً ثم اطرح الكتب التي أهداها.',
         en: 'Add the new books first, then subtract the ones given away.',
@@ -3132,6 +3391,411 @@ function genMeasurement(ageGroup: AgeGroupId, level: Level): Question {
   };
 }
 
+function genSubitizing(ageGroup: AgeGroupId, level: Level, gameLevel?: number): Question {
+  const gl = gameLevel ?? level * 8;
+  // Modes evolve smoothly: dice (1..6) -> domino sums (2..10) -> ten-frame instant & make-5/10 pairs
+  const mode =
+    level === 1
+      ? pick(['dice', 'dice', 'make5'] as const)
+      : level === 2
+      ? pick(['dice', 'domino', 'tenframe', 'make5'] as const)
+      : pick(['domino', 'tenframe', 'make10', 'make10'] as const);
+
+  if (mode === 'make5') {
+    const filled = randInt(1, 4);
+    const missing = 5 - filled;
+    return {
+      id: uid(),
+      topic: 'subitizing',
+      ageGroup,
+      level,
+      gameLevel: gl,
+      prompt: {
+        ar: 'كم نقطة نحتاج لنكمل الرقم 5 بسرعة؟',
+        en: 'Quick Eyes: How many more dots to make 5?',
+      },
+      display: `${filled} + ? = 5`,
+      displayLtr: true,
+      visual: {
+        emoji: '🔵',
+        count: filled,
+        mode: 'subitizing',
+        subPattern: 'tenframe',
+        subTarget: 5,
+      },
+      inputKind: 'number',
+      answer: String(missing),
+      answerDisplay: { ar: String(missing), en: String(missing) },
+      choices: makeDiagnosticNumberChoices(missing, [filled, 5, missing + 1, missing - 1], 2),
+      hint: {
+        ar: 'انظر للدوائر المنقطة الفارغة فقط دون عدّ الدوائر الزرقاء.',
+        en: 'Spot only the empty dashed circles — no need to count the blue dots!',
+      },
+      explanation: {
+        ar: `لدينا ${filled} نقاط وتوجد ${missing} خانات فارغة: ${filled} + ${missing} = 5`,
+        en: `${filled} dots + ${missing} empty spaces = 5`,
+      },
+      worksheetSpace: 'short',
+    };
+  }
+
+  if (mode === 'make10') {
+    const filled = randInt(1, 9);
+    const missing = 10 - filled;
+    return {
+      id: uid(),
+      topic: 'subitizing',
+      ageGroup,
+      level,
+      gameLevel: gl,
+      prompt: {
+        ar: 'كم نقطة نحتاج لنملأ إطار الـ 10؟',
+        en: 'Quick Eyes: How many more dots to make 10?',
+      },
+      display: `${filled} + ? = 10`,
+      displayLtr: true,
+      visual: {
+        emoji: '🔵',
+        count: filled,
+        mode: 'subitizing',
+        subPattern: 'tenframe',
+        subTarget: 10,
+      },
+      inputKind: 'number',
+      answer: String(missing),
+      answerDisplay: { ar: String(missing), en: String(missing) },
+      choices: makeDiagnosticNumberChoices(missing, [filled, missing + 1, missing - 1, 10 - missing], 2),
+      hint: {
+        ar: 'الصف العلوي 5 والسفلي 5. انظر كم خانة فارغة لتكمل الـ 10.',
+        en: 'Top row is 5, bottom row is 5. Spot the empty dashed spots!',
+      },
+      explanation: {
+        ar: `${filled} + ${missing} = 10`,
+        en: `${filled} + ${missing} = 10`,
+      },
+      worksheetSpace: 'short',
+    };
+  }
+
+  if (mode === 'tenframe') {
+    const a = randInt(1, 5);
+    const b = randInt(1, 5);
+    const total = a + b;
+    return {
+      id: uid(),
+      topic: 'subitizing',
+      ageGroup,
+      level,
+      gameLevel: gl,
+      prompt: {
+        ar: 'اعرف عدد النقاط الكلي بسرعة (زرقاء + حمراء):',
+        en: 'How many dots in total? (Spot the groups!)',
+      },
+      display: '?',
+      displayLtr: true,
+      visual: {
+        emoji: '🔵',
+        count: a,
+        secondCount: b,
+        mode: 'subitizing',
+        subPattern: 'tenframe',
+        subTarget: 10,
+      },
+      inputKind: 'number',
+      answer: String(total),
+      answerDisplay: { ar: String(total), en: String(total) },
+      choices: makeDiagnosticNumberChoices(total, [total + 1, total - 1, Math.abs(a - b)], 2),
+      hint: {
+        ar: `اجمع المجموعتين بسرعة: ${a} زرقاء و ${b} حمراء.`,
+        en: `Chunk the two colors: ${a} blue and ${b} red.`,
+      },
+      explanation: {
+        ar: `${a} + ${b} = ${total} نقاط`,
+        en: `${a} + ${b} = ${total} dots`,
+      },
+      worksheetSpace: 'short',
+    };
+  }
+
+  if (mode === 'domino') {
+    const left = randInt(1, 5);
+    const right = randInt(1, Math.min(5, 10 - left));
+    const total = left + right;
+    return {
+      id: uid(),
+      topic: 'subitizing',
+      ageGroup,
+      level,
+      gameLevel: gl,
+      prompt: {
+        ar: 'كم نقطة على قطعة الدومينو كاملة؟',
+        en: 'Quick Eyes: How many dots on this domino?',
+      },
+      display: '?',
+      displayLtr: true,
+      visual: {
+        emoji: '🎲',
+        count: left,
+        secondCount: right,
+        mode: 'subitizing',
+        subPattern: 'domino',
+      },
+      inputKind: 'number',
+      answer: String(total),
+      answerDisplay: { ar: String(total), en: String(total) },
+      choices: makeDiagnosticNumberChoices(total, [total + 1, total - 1, Math.max(left, right)], 2),
+      hint: {
+        ar: `اقرأ الجانب الأيسر (${left}) ثم أضف الأيمن (${right}).`,
+        en: `See the left side (${left}) and add the right side (${right}).`,
+      },
+      explanation: {
+        ar: `${left} + ${right} = ${total} نقاط`,
+        en: `${left} + ${right} = ${total} dots`,
+      },
+      worksheetSpace: 'short',
+    };
+  }
+
+  const count = randInt(1, 6);
+  return {
+    id: uid(),
+    topic: 'subitizing',
+    ageGroup,
+    level,
+    gameLevel: gl,
+    prompt: {
+      ar: 'عيون الصقر: كم نقطة ترى على النرد فوراً؟',
+      en: 'Quick Eyes: How many dots on the die?',
+    },
+    display: '?',
+    displayLtr: true,
+    visual: {
+      emoji: '🎲',
+      count,
+      mode: 'subitizing',
+      subPattern: 'dice',
+    },
+    inputKind: 'number',
+    answer: String(count),
+    answerDisplay: { ar: String(count), en: String(count) },
+    choices: makeDiagnosticNumberChoices(count, [count + 1, count - 1], 2),
+    hint: {
+      ar: 'تعرّف على شكل النقاط كصورة واحدة دون عدّها بالواحد.',
+      en: 'Recognize the dot pattern as one picture instead of counting 1-by-1.',
+    },
+    explanation: {
+      ar: `هذا نمط الرقم ${count} على النرد.`,
+      en: `That dot pattern is ${count}.`,
+    },
+    worksheetSpace: 'short',
+  };
+}
+
+function genNumberBonds(ageGroup: AgeGroupId, level: Level, gameLevel?: number): Question {
+  const gl = gameLevel ?? level * 8;
+  let whole = 10;
+  if (level === 1) {
+    whole = randInt(4, 10);
+  } else if (level === 2) {
+    whole = randInt(6, 15);
+  } else if (level === 3) {
+    whole = randInt(10, 20);
+  } else if (level === 4) {
+    whole = randInt(20, 50);
+  } else {
+    whole = randInt(30, 100);
+  }
+
+  const partA = randInt(1, Math.max(2, whole - 1));
+  const partB = whole - partA;
+  const missingSlot = pick(['whole', 'partA', 'partB'] as const);
+
+  const ans = missingSlot === 'whole' ? whole : missingSlot === 'partA' ? partA : partB;
+  const knownPart = missingSlot === 'partA' ? partB : partA;
+
+  const diagWrongOp =
+    missingSlot === 'whole' ? Math.abs(partA - partB) : whole + knownPart;
+
+  return {
+    id: uid(),
+    topic: 'number_bonds',
+    ageGroup,
+    level,
+    gameLevel: gl,
+    prompt:
+      missingSlot === 'whole'
+        ? {
+            ar: 'ما هو الكل في رابط العدد؟ (اجمع الجزأين)',
+            en: 'Find the missing WHOLE in the number bond:',
+          }
+        : {
+            ar: 'ما هو الجزء الناقص في رابط العدد؟',
+            en: 'Find the missing PART in the number bond:',
+          },
+    display: '?',
+    displayLtr: true,
+    visual: {
+      emoji: '🟢',
+      count: whole,
+      mode: 'numberbond',
+      nbWhole: missingSlot === 'whole' ? null : whole,
+      nbPartA: missingSlot === 'partA' ? null : partA,
+      nbPartB: missingSlot === 'partB' ? null : partB,
+    },
+    inputKind: 'number',
+    answer: String(ans),
+    answerDisplay: { ar: String(ans), en: String(ans) },
+    choices: makeDiagnosticNumberChoices(
+      ans,
+      [diagWrongOp, ans + 1, ans - 1, swapTensOnes(ans)],
+      Math.max(2, Math.round(whole * 0.12))
+    ),
+    hint:
+      missingSlot === 'whole'
+        ? {
+            ar: `الكل = الجزء الأول + الجزء الثاني (${partA} + ${partB}).`,
+            en: `Whole = Part + Part (${partA} + ${partB}).`,
+          }
+        : {
+            ar: `الجزء الناقص = الكل − الجزء المعروف (${whole} − ${knownPart}).`,
+            en: `Missing Part = Whole − Known Part (${whole} − ${knownPart}).`,
+          },
+    explanation: {
+      ar: `رابط العدد: ${partA} + ${partB} = ${whole}  (و ${whole} − ${knownPart} = ${ans})`,
+      en: `Number bond: ${partA} + ${partB} = ${whole}  (and ${whole} − ${knownPart} = ${ans})`,
+    },
+    worksheetSpace: 'short',
+  };
+}
+
+function genFactFamilies(ageGroup: AgeGroupId, level: Level, gameLevel?: number): Question {
+  const gl = gameLevel ?? level * 8;
+  const maxPart = level === 1 ? 6 : level === 2 ? 9 : level === 3 ? 12 : level === 4 ? 20 : 35;
+  const a = randInt(2, maxPart);
+  let b = randInt(2, maxPart);
+  if (b === a) b = a + 1;
+  const c = a + b;
+
+  const validFacts = [
+    `${a} + ${b} = ${c}`,
+    `${b} + ${a} = ${c}`,
+    `${c} − ${a} = ${b}`,
+    `${c} − ${b} = ${a}`,
+  ];
+
+  // Alternate between "spot the odd fact out" and "complete the missing fact number"
+  const mode = pick(['odd_one_out', 'complete_fact'] as const);
+
+  if (mode === 'odd_one_out') {
+    const threeValid = shuffle(validFacts).slice(0, 3);
+    const badOptions = [
+      `${a} + ${c} = ${b}`,
+      `${c} − ${a} = ${a}`,
+      `${a} − ${b} = ${c}`,
+      `${a} + ${b} = ${c + 1}`,
+      `${c} − ${b} = ${a + 1}`,
+    ].filter((s) => !validFacts.includes(s));
+    const oddFact = pick(badOptions);
+    const choices = shuffle([...threeValid, oddFact]).map((f) => ({
+      value: f,
+      label: { ar: f, en: f },
+    }));
+
+    return {
+      id: uid(),
+      topic: 'fact_families',
+      ageGroup,
+      level,
+      gameLevel: gl,
+      prompt: {
+        ar: `أي جملة لا تنتمي لعائلة الأعداد (${a} ، ${b} ، ${c})؟`,
+        en: `Which sentence does NOT belong to the fact family (${a}, ${b}, ${c})?`,
+      },
+      display: '?',
+      displayLtr: true,
+      visual: {
+        emoji: '🔺',
+        count: c,
+        mode: 'numberbond',
+        nbWhole: c,
+        nbPartA: a,
+        nbPartB: b,
+      },
+      inputKind: 'symbol',
+      answer: oddFact,
+      answerDisplay: { ar: oddFact, en: oddFact },
+      choices,
+      hint: {
+        ar: `في العائلة الصحيحة: ${a} + ${b} = ${c}، والطرح يبدأ دائماً بالعدد الأكبر (${c}).`,
+        en: `Valid family facts use ${a} + ${b} = ${c}, and subtraction always starts with ${c}.`,
+      },
+      explanation: {
+        ar: `الجملة الخاطئة هي (${oddFact}). العائلة الصحيحة: ${validFacts.join(' | ')}`,
+        en: `The odd fact out is (${oddFact}). Family: ${validFacts.join(' | ')}`,
+      },
+      worksheetSpace: 'short',
+    };
+  }
+
+  // Complete a missing member from one of the 4 family sentences!
+  const sentType = pick([0, 1, 2, 3] as const);
+  let eq = '';
+  let ans = 0;
+  let diag = 0;
+  if (sentType === 0) {
+    eq = `${a} + ? = ${c}`;
+    ans = b;
+    diag = a + c;
+  } else if (sentType === 1) {
+    eq = `${b} + ${a} = ?`;
+    ans = c;
+    diag = Math.abs(b - a);
+  } else if (sentType === 2) {
+    eq = `${c} − ${a} = ?`;
+    ans = b;
+    diag = c + a;
+  } else {
+    eq = `${c} − ? = ${a}`;
+    ans = b;
+    diag = c + a;
+  }
+
+  return {
+    id: uid(),
+    topic: 'fact_families',
+    ageGroup,
+    level,
+    gameLevel: gl,
+    prompt: {
+      ar: `استخدم عائلة الأعداد (${a} ، ${b} ، ${c}) لإكمال الجملة:`,
+      en: `Use the fact family (${a}, ${b}, ${c}) to complete the sentence:`,
+    },
+    display: eq,
+    displayLtr: true,
+    visual: {
+      emoji: '🔺',
+      count: c,
+      mode: 'numberbond',
+      nbWhole: sentType === 1 ? null : c,
+      nbPartA: a,
+      nbPartB: sentType === 1 ? b : null,
+    },
+    inputKind: 'number',
+    answer: String(ans),
+    answerDisplay: { ar: String(ans), en: String(ans) },
+    choices: makeDiagnosticNumberChoices(ans, [diag, ans + 1, ans - 1, a === ans ? b : a], 2),
+    hint: {
+      ar: `تذكّر أن ${a} و ${b} هما الجزآن، و ${c} هو الكل في الأعلى.`,
+      en: `Remember: ${a} and ${b} are the parts, and ${c} is the whole on top.`,
+    },
+    explanation: {
+      ar: `من نفس العائلة: ${a}+${b}=${c}، ${b}+${a}=${c}، ${c}−${a}=${b}، ${c}−${b}=${a}`,
+      en: `Same family: ${a}+${b}=${c}, ${b}+${a}=${c}, ${c}−${a}=${b}, ${c}−${b}=${a}`,
+    },
+    worksheetSpace: 'short',
+  };
+}
+
 export function generateQuestion(
   ageGroup: AgeGroupId,
   topic: TopicId,
@@ -3155,6 +3819,12 @@ export function generateQuestion(
       return genEnglishWords(ageGroup, level, gameLevel);
     case 'count_objects':
       return genCountObjects(ageGroup, level);
+    case 'subitizing':
+      return genSubitizing(ageGroup, level, gameLevel);
+    case 'number_bonds':
+      return genNumberBonds(ageGroup, level, gameLevel);
+    case 'fact_families':
+      return genFactFamilies(ageGroup, level, gameLevel);
     case 'odd_even':
       return genOddEven(ageGroup, level);
     case 'clock_time':
@@ -3210,6 +3880,7 @@ export function generateQuestion(
 function inferAgeGroupForTopic(topic: TopicId, gameLevel: number): AgeGroupId {
   if (
     topic === 'count_objects' ||
+    topic === 'subitizing' ||
     topic === 'odd_even' ||
     topic === 'clock_time' ||
     topic === 'shapes' ||
@@ -3220,6 +3891,9 @@ function inferAgeGroupForTopic(topic: TopicId, gameLevel: number): AgeGroupId {
     topic === 'english_words'
   ) {
     return 'explorers';
+  }
+  if (topic === 'number_bonds' || topic === 'fact_families') {
+    return gameLevel <= 35 ? 'explorers' : 'champions';
   }
   if (topic === 'multiplication' || topic === 'division' || topic === 'fractions' || topic === 'word_problems') {
     return gameLevel <= 30 ? 'champions' : 'masters';
@@ -3241,7 +3915,14 @@ function inferAgeGroupForTopic(topic: TopicId, gameLevel: number): AgeGroupId {
 }
 
 /** Generate a bite-sized 50-level game stage session for ANY topic! */
-export function generateGameLevelSession(topic: TopicId, gameLevel: number): Question[] {
+export function generateGameLevelSession(
+  topic: TopicId,
+  gameLevel: number,
+  options?: {
+    dueSrs?: Question[];
+    spiralTopics?: Array<Exclude<TopicId, 'mixed'>>;
+  }
+): Question[] {
   const gl = Math.max(1, Math.min(50, Math.floor(gameLevel)));
   const diffLevel = mapGameLevelToDifficulty(gl);
   const ageGroup = inferAgeGroupForTopic(topic, gl);
@@ -3251,15 +3932,59 @@ export function generateGameLevelSession(topic: TopicId, gameLevel: number): Que
 
   const mixedPool: Array<Exclude<TopicId, 'mixed'>> =
     gl <= 15
-      ? ['write_1_100', 'english_words', 'count_objects', 'addition', 'subtraction', 'shapes', 'money', 'measurement', 'compare', 'odd_even', 'clock_time', 'sequence']
+      ? ['write_1_100', 'english_words', 'count_objects', 'subitizing', 'number_bonds', 'fact_families', 'addition', 'subtraction', 'shapes', 'money', 'measurement', 'compare', 'odd_even', 'clock_time', 'sequence']
       : gl <= 30
-      ? ['write_1_100', 'english_words', 'number_to_words', 'words_to_number', 'addition', 'subtraction', 'shapes', 'money', 'multiplication', 'division', 'compare', 'place_value', 'sequence', 'word_problems']
+      ? ['write_1_100', 'english_words', 'number_bonds', 'fact_families', 'number_to_words', 'words_to_number', 'addition', 'subtraction', 'shapes', 'money', 'multiplication', 'division', 'compare', 'place_value', 'sequence', 'word_problems']
       : ['english_words', 'number_to_words', 'money', 'multiplication', 'division', 'fractions', 'decimals', 'integers', 'order_of_ops', 'percentages', 'powers_roots', 'algebra', 'word_problems'];
 
   let cycle = shuffle([...mixedPool]);
   let lastTopic: string | null = null;
 
+  // Smart SRS / Interleaving slot inside levels >= 4 (keeps level focus intact!)
+  const shouldInjectReview = topic !== 'mixed' && gl >= 4 && count >= 5;
+  const reviewSlotIndex = shouldInjectReview ? Math.max(2, count - 2) : -1;
+  let reviewQuestion: Question | null = null;
+
+  if (shouldInjectReview) {
+    const duePool = options?.dueSrs ?? [];
+    const pickDue = duePool.find((dq) => dq.topic !== topic) ?? duePool[0];
+    if (pickDue) {
+      reviewQuestion = {
+        ...pickDue,
+        id: uid(),
+        gameLevel: gl,
+        isReview: true,
+        reviewKind: 'srs',
+      };
+    } else if (options?.spiralTopics && options.spiralTopics.length > 0) {
+      const candidates = options.spiralTopics.filter((t) => t !== topic);
+      if (candidates.length > 0) {
+        const spiralTopic = pick(candidates);
+        const spiralDiff = Math.max(1, diffLevel - 1) as Level;
+        const sq = generateQuestion(
+          inferAgeGroupForTopic(spiralTopic, Math.max(1, gl - 5)),
+          spiralTopic,
+          spiralDiff,
+          Math.max(1, gl - 5)
+        );
+        reviewQuestion = {
+          ...sq,
+          gameLevel: gl,
+          isReview: true,
+          reviewKind: 'spiral',
+        };
+      }
+    }
+  }
+
   for (let i = 0; i < count; i++) {
+    if (i === reviewSlotIndex && reviewQuestion) {
+      const rKey = `${reviewQuestion.topic}:${reviewQuestion.display}`;
+      seen.add(rKey);
+      results.push(reviewQuestion);
+      continue;
+    }
+
     let chosen: Exclude<TopicId, 'mixed'>;
     if (topic === 'mixed') {
       if (cycle.length === 0) {

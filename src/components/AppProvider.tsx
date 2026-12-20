@@ -413,6 +413,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           unlockedBadges: Array.isArray(data.unlockedBadges)
             ? data.unlockedBadges
             : prev.unlockedBadges,
+          srsQueue: Array.isArray(data.srsQueue)
+            ? data.srsQueue
+            : prev.srsQueue ?? [],
           customVoices: Array.isArray(data.customVoices)
             ? data.customVoices
             : prev.customVoices,

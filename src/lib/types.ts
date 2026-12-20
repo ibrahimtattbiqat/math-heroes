@@ -9,6 +9,9 @@ export type TopicId =
   | 'write_1_100'
   | 'english_words'
   | 'count_objects'
+  | 'subitizing'
+  | 'number_bonds'
+  | 'fact_families'
   | 'addition'
   | 'subtraction'
   | 'number_to_words'
@@ -54,7 +57,19 @@ export interface VisualGroup {
   operator?: '+' | '-';
   secondCount?: number;
   crossed?: number;
-  mode?: 'count' | 'tenframe' | 'pairs' | 'compare' | 'clock' | 'numberline' | 'shape' | 'money' | 'measure';
+  mode?:
+    | 'count'
+    | 'tenframe'
+    | 'pairs'
+    | 'compare'
+    | 'clock'
+    | 'numberline'
+    | 'shape'
+    | 'money'
+    | 'measure'
+    | 'subitizing'
+    | 'numberbond'
+    | 'barmodel';
   hour?: number;
   minute?: number;
   secondEmoji?: string;
@@ -70,6 +85,16 @@ export interface VisualGroup {
   // Measurement bars (e.g. compare lengths/heights/weights)
   measureKind?: 'length' | 'height' | 'weight';
   measureItems?: Array<{ label: string; value: number; color: string; emoji?: string }>;
+  // Subitizing dot pattern fields
+  subPattern?: 'dice' | 'domino' | 'tenframe';
+  subTarget?: number;
+  // Number bond fields (null = '?')
+  nbWhole?: number | null;
+  nbPartA?: number | null;
+  nbPartB?: number | null;
+  // Singapore Math bar model fields (null = '?')
+  bmTotal?: number | null;
+  bmParts?: Array<{ value: number | null; label?: BilingualText; color?: string }>;
 }
 
 export type InputKind = 'number' | 'words' | 'symbol' | 'fraction' | 'choice' | 'spelling';
@@ -81,6 +106,9 @@ export interface Question {
   level: 1 | 2 | 3 | 4 | 5;
   /** Game level number (1..50) when played inside a 50-level world */
   gameLevel?: number;
+  /** True when injected as an SRS due review or interleaved spiral question */
+  isReview?: boolean;
+  reviewKind?: 'srs' | 'spiral';
   /** Optional text to speak out loud with Listen button (e.g. English number word) */
   speakText?: string;
   speakLang?: 'en' | 'ar';
@@ -159,6 +187,15 @@ export interface MistakeItem {
   resolved: boolean;
 }
 
+export interface SrsItem {
+  key: string;
+  question: Question;
+  box: 1 | 2 | 3 | 4 | 5;
+  nextReviewAt: number;
+  lastSeenAt: number;
+  lapses: number;
+}
+
 export interface SessionRecord {
   id: string;
   date: string; // ISO
@@ -228,6 +265,7 @@ export interface UserProgress {
   topicLevels: Partial<Record<TopicId, TopicLevelProgress>>;
   unlockedAvatars: string[];
   mistakes: MistakeItem[];
+  srsQueue?: SrsItem[];
   sessions: SessionRecord[];
   unlockedBadges: string[];
   tracedCount: number;
